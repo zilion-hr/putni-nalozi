@@ -22,8 +22,8 @@ Aplikacija **Putni Nalozi HR** omogućuje istovremeno vođenje evidencije služb
 
 ### Ključne značajke sustava
 
-- **Rad s više tvrtki (Multi-Tenancy):** Svaka tvrtka u sustavu ima vlastite matične podatke (OIB, adresu, IBAN, odgovornu osobu, prefiks naloga i porezne stope), vlastite zaposlenike, vozila, putne naloge i evidenciju loko vožnji. Podaci jedne tvrtke potpuno su odvojeni od podataka drugih tvrtki.
-- **Višekorisnički rad i hijerarhija uloga:** Sustav podržava tri razine korisnika (**Globalni Admin**, **Administrator tvrtke / Lokalni Admin** i **Korisnik / Podkorisnik**) uz 7 pojedinačnih (granularnih) prava pristupa koja se mogu uključiti ili isključiti za svakog podkorisnika.
+- **Rad s više tvrtki (Multi-Tenancy):** Svaka tvrtka u sustavu ima vlastite matične podatke (OIB, adresu, IBAN, odgovornu osobu, prefiks naloga i porezne stope), vlastite zaposlenike, vozila, putne naloge, Crolibertas (ESNC) evidenciju i evidenciju loko vožnji. Podaci jedne tvrtke potpuno su odvojeni od podataka drugih tvrtki.
+- **Višekorisnički rad i hijerarhija uloga:** Sustav podržava tri razine korisnika (**Globalni Admin**, **Administrator tvrtke / Lokalni Admin** i **Korisnik / Podkorisnik**) uz 8 pojedinačnih (granularnih) prava pristupa koja se mogu uključiti ili isključiti za svakog podkorisnika.
 - **Automatski obračun prema propisima RH:**
   - Provjera minimalne udaljenosti (`≥ 30 km`) za ostvarivanje prava na neoporezivu tuzemnu dnevnicu.
   - Automatski izračun trajanja putovanja i broja dnevnica (`8–12 h` = pola dnevnice **15,00 €**, `> 12 h` = puna dnevnica **30,00 €**).
@@ -31,14 +31,15 @@ Aplikacija **Putni Nalozi HR** omogućuje istovremeno vođenje evidencije služb
   - Obračun naknade za korištenje privatnog automobila u službene svrhe (**0,50 €/km**) uz praćenje početnog i završnog stanja brojila.
 - **Pregled modula aplikacije (navigacijske skupine):**
   1. **Evidencija i obračun:**
-     - **Putni nalozi** — tuzemni putni nalozi, interaktivna karta ruta i cestarina u RH, provjera zakonske usklađenosti i A4 ispis.
+     - **Putni nalozi** — tuzemni putni nalozi, interaktivna karta ruta i cestarina u RH, Crolibertas ESNC statusni prikaz vozila, provjera zakonske usklađenosti i A4 ispis.
      - **Inozemni nalozi** — kalkulator i obračun inozemnih dnevnica prema službenim stopama po državama svijeta.
      - **Loko vožnja** — evidencija gradskih i lokalnih vožnji (`< 30 km`) s obračunom naknade po kilometru i ispisom mjesečnog izvješća.
+     - **Crolibertas (ESNC)** — upravljanje ENC uređajima (1:1 s vozilom), registarskim tablicama (ALPR/ENC), naplatnim računima, karticama, kupnjom prepaid kredita (HUB-3), prolazima i kalkulatorom cestarina prema Zakonu o naplati cestarine (NN 156/2025).
   2. **Izvještaji i Porezna:**
      - **JOPPD obrazac** — automatska priprema neoporezivih primitaka po šiframa `17`, `18` i `19` te preuzimanje **XML** i **CSV** datoteka za sustav ePorezna.
      - **Analitika i izvoz** — grafički i tablični pregled troškova po mjesecima, zaposlenicima i vozilima uz izvoz u Excel CSV.
   3. **Upravljanje i sustav:**
-     - **Tvrtka, radnici i vozila** — matični podaci aktivne tvrtke, zakonske stope, evidencija zaposlenika i voznog parka.
+     - **Tvrtka, radnici i vozila** — matični podaci aktivne tvrtke, zakonske stope, evidencija zaposlenika i voznog parka (uključujući Crolibertas ESNC statusni stupac).
      - **Tvrtke, korisnici i prava** *(ili **Korisnici i ovlasti**)* — administracija tvrtki, korisničkih računa i pojedinačnih prava pristupa.
      - **Sigurnosna kopija (Backup)** — izvoz podataka tvrtke ili cijelog sustava u `.json` format te vraćanje podataka (*Merge* ili *Replace*).
 
@@ -57,7 +58,7 @@ Aplikacija **Putni Nalozi HR** omogućuje istovremeno vođenje evidencije služb
 Otvorite terminal (PowerShell, Command Prompt ili Bash) u mapi u koju želite preuzeti projekt i pokrenite:
 
 ```bash
-git clone https://github.com/dodozg/putni-nalozi.git
+git clone https://github.com/zilion-hr/putni-nalozi.git
 cd putni-nalozi
 npm install
 ```
@@ -104,6 +105,24 @@ Za maksimalne performanse pri stalnom višekorisničkom radu u uredu ili na posl
 > [!NOTE]
 > Prilikom prvog pokretanja sustav automatski inicijalizira lokalnu SQLite bazu podataka u mapi `./data/putni_nalozi.db` te kreira preddefinirane demo tvrtke, zaposlenike, vozila, putne naloge i demo korisničke račune kako biste odmah mogli testirati sve funkcionalnosti.
 
+### 2.5. Objava na Cloudflare Workers (statički export i `CLOUDFLARE_API_TOKEN`)
+
+Aplikacija podržava statički export za **Cloudflare Workers Assets** (`wrangler.jsonc`):
+
+- **Live online verzija:** https://putni-nalozi-hr.dzoricic.workers.dev *(Worker `putni-nalozi-hr` u `wrangler.jsonc` poslužuje mapu `./out`)*.
+- **Izgradnja i objava:**
+  ```bash
+  npm run build:workers    # Privremeno uklanja API rute, gradi statički ./out (STATIC_EXPORT=1) i vraća src/app/api
+  npm run deploy:workers   # Gradi ./out i objavljuje putem npx wrangler deploy
+  ```
+- **Gdje se spremaju podaci (SQLite vs. statički Workers):**
+  - Na lokalnom ili uredskom poslužitelju (`npm run dev` / `npm start`) **svi podaci** se spremaju u ugrađenu **SQLite bazu** (`./data/putni_nalozi.db`, 12 tablica u WAL načinu rada).
+  - Statička Workers verzija ne koristi poslužiteljski Node/SQLite sloj — [`src/lib/demo-seed.ts`](src/lib/demo-seed.ts) presreće `/api/*` pozive i pohranjuje podatke u **`localStorage` preglednika** (uz automatsku migraciju postojećih zapisa za novi Crolibertas ESNC modul). Za zajedničku online SQLite bazu u oblaku moguća je nadogradnja Workersa na **Cloudflare D1**.
+- **Cloudflare API token (`CLOUDFLARE_API_TOKEN`):**
+  - Na Cloudflare nadzornoj ploči (*My Profile → API Tokens → Create Token*) odaberite predložak **Edit Cloudflare Workers**, odaberite ciljani račun i stvorite token.
+  - Token postavite **isključivo** kao varijablu okruženja `CLOUDFLARE_API_TOKEN` prije pokretanja `npx wrangler deploy` (ili se prijavite naredbom `npx wrangler login`). **Nikada ne zapisujte stvarnu vrijednost tokena u Git repozitorij ili dokumentaciju.**
+  - Ako objavljujete na drugi Cloudflare račun / poddomenu (npr. `domagoj-zoricic.workers.dev`), potreban je API token iz tog računa.
+
 ---
 
 ## 3. Prijava i korisničke uloge (RBAC)
@@ -124,13 +143,14 @@ Sustav razlikuje tri uloge korisnika:
 
 ### 3.2. Tablica pojedinačnih prava pristupa (`UserPermissions`)
 
-Za uloge **Globalni Admin** (`global_admin`) i **Administrator tvrtke** (`company_admin`) sva su prava pristupa automatski uključena. Za ulogu **Korisnik / Podkorisnik** (`user`), administrator tvrtke može pojedinačno uključiti ili isključiti bilo koje od sljedećih **7 prava pristupa**:
+Za uloge **Globalni Admin** (`global_admin`) i **Administrator tvrtke** (`company_admin`) sva su prava pristupa automatski uključena. Za ulogu **Korisnik / Podkorisnik** (`user`), administrator tvrtke može pojedinačno uključiti ili isključiti bilo koje od sljedećih **8 prava pristupa**:
 
 | Tehnički ključ prava | Naziv u sučelju | Što pravo omogućuje u aplikaciji | Zadano za novog djelatnika |
 | :--- | :--- | :--- | :---: |
 | `canManageTravelOrders` | **Upravljanje putnim nalozima** | Kreiranje novih (`+ Novi putni nalog`), uređivanje postojećih i brisanje tuzemnih putnih naloga te korištenje kalkulatora inozemnih naloga. Ako je isključeno, korisnik može samo pregledavati i ispisivati naloge. | **DA** (`true`) |
 | `canApproveTravelOrders` | **Odobravanje i isplata naloga** | Promjena statusa putnog naloga u **Odobren**, **Obračunat** i **Isplaćen** (u tablici naloga i unutar obrasca putnog naloga). Bez ovog prava korisnik može spremiti nalog samo kao **Nacrt**. | **NE** (`false`) |
 | `canManageLoco` | **Upravljanje loco vožnjama** | Pristup modulu **Loko vožnja**, unos novih gradskih/lokalnih vožnji, označavanje statusa isplate i brisanje zapisa. Ako je isključeno, kartica *Loko vožnja* je skrivena. | **DA** (`true`) |
+| `canManageCrolibertas` | **Crolibertas (ESNC) sustav** | Pristup modulu **Crolibertas (ESNC)** — upravljanje ENC uređajima (1:1 s vozilom), prijavama registarskih pločica, naplatnim računima, kupnjom prepaid kredita i evidencijom prolaza (za sinkronizaciju s putnim nalogom potrebno je i `canManageTravelOrders`). | **DA** (`true`) |
 | `canManageMasterData` | **Matični podaci i postavke** | Pristup modulu **Tvrtka, radnici i vozila** — uređivanje podataka tvrtke, IBAN-a, prefiksa naloga, zakonskih stopa dnevnica/kilometraže te dodavanje i deaktivacija zaposlenika i vozila. | **NE** (`false`) |
 | `canViewAnalytics` | **Analitika i izvještaji** | Pristup modulu **Analitika i izvoz** — pregled grafova, statistike troškova po mjesecima, radnicima i vozilima te preuzimanje CSV izvještaja (`Preuzmi Excel CSV`). | **DA** (`true`) |
 | `canManageJoppd` | **JOPPD obrasci** | Pristup modulu **JOPPD obrazac** — pregled neoporezivih primitaka po šiframa (17, 18, 19) te generiranje i preuzimanje JOPPD XML i CSV datoteka za Poreznu upravu. | **NE** (`false`) |
@@ -139,9 +159,9 @@ Za uloge **Globalni Admin** (`global_admin`) i **Administrator tvrtke** (`compan
 #### Brzi predlošci ovlasti pri kreiranju podkorisnika
 
 Prilikom dodavanja novog podkorisnika, administrator može jednim klikom odabrati jedan od tri gotova predloška ovlasti te ih po potrebi dodatno prilagoditi:
-- **Djelatnik (osnovno):** uključeno *Upravljanje putnim nalozima*, *Upravljanje loco vožnjama* i *Analitika i izvještaji*.
+- **Djelatnik (osnovno):** uključeno *Upravljanje putnim nalozima*, *Upravljanje loco vožnjama*, *Crolibertas (ESNC)* i *Analitika i izvještaji*.
 - **Voditelj (odobravanje):** sve što ima Djelatnik + uključeno *Odobravanje i isplata naloga* (`canApproveTravelOrders`).
-- **Računovodstvo (sve):** uključena sva 7 prava pristupa unutar tvrtke (uključujući *JOPPD obrasce*, *Matične podatke* i *Sigurnosnu kopiju*).
+- **Računovodstvo (sve):** uključena sva 8 prava pristupa unutar tvrtke (uključujući *Crolibertas (ESNC)*, *JOPPD obrasce*, *Matične podatke* i *Sigurnosnu kopiju*).
 
 ---
 
@@ -196,7 +216,7 @@ Kada ste prijavljeni kao **Administrator tvrtke** (npr. `direktor@firma1.hr` ili
      - **`Administrator tvrtke (Direktor / Računovodstvo)`** — ako osobi želite dati pune administrativne ovlasti unutar vaše tvrtke.
    - Za podkorisnika odaberite brzi predložak (*Djelatnik (osnovno)*, *Voditelj (odobravanje)* ili *Računovodstvo (sve)*) ili ručno označite željene kvačice pod **Prava pristupa modulima (`UserPermissions`)**, pa kliknite **`Kreiraj korisnički račun`**.
 2. **Trenutna izmjena prava pristupa i lozinki postojećim korisnicima:**
-   - U popisu korisnika vaše tvrtke, pokraj svakog podkorisnika prikazano je 7 gumba za pojedinačne ovlasti (*Upravljanje putnim nalozima*, *Odobravanje i isplata naloga*, *Upravljanje loco vožnjama*, *Matični podaci i postavke*, *Analitika i izvještaji*, *JOPPD obrasci*, *Sigurnosna kopija / Backup*).
+   - U popisu korisnika vaše tvrtke, pokraj svakog podkorisnika prikazano je 8 gumba za pojedinačne ovlasti (*Upravljanje putnim nalozima*, *Odobravanje i isplata naloga*, *Upravljanje loco vožnjama*, *Crolibertas (ESNC) sustav*, *Matični podaci i postavke*, *Analitika i izvještaji*, *JOPPD obrasci*, *Sigurnosna kopija / Backup*).
    - **Jednim klikom** na bilo koju ovlast odmah je uključujete (zelena kvačica) ili isključujete (sivo) za tog korisnika.
    - Pomoću gumba **`Lozinka`** možete korisniku u svakom trenutku postaviti novu lozinku, a pomoću **`Deaktiviraj`** privremeno onemogućiti prijavu.
 3. **Uređivanje postavki tvrtke i stopa dnevnica/kilometraže:**
@@ -269,6 +289,34 @@ Kada ste prijavljeni kao **Administrator tvrtke** (npr. `direktor@firma1.hr` ili
 
 ---
 
+### 4.5. Crolibertas (ESNC) — Upravljanje cestarinama, ENC-om, tablicama i kreditom
+
+Modul **`Crolibertas (ESNC)`** namijenjen je pripremi i svakodnevnom upravljanju voznim parkom prema novom jedinstvenom sustavu elektroničke naplate cestarine (**Zakon o naplati cestarine, NN 156/2025**, puno pokretanje **1. ožujka 2027.** na mrežama HAC-a, Bina-Istre i AZM-a). Podijeljen je u 5 podkartica:
+
+1. **Pregled i usklađenost:**
+   - Prikazuje ključne pokazatelje flote (*spremnost u %*, *ukupni prepaid kredit*, *broj aktivnih i pričuvnih ENC uređaja*, *kritične blokade i upozorenja*) te odbrojavanje do 1. 3. 2027.
+   - Svako vozilo dobiva status trake: **Zelena traka (slobodan prolaz)**, **Žuta traka (potrebno uključenje)** ili **Rizik penala / odjavljeno** (zakonska ugovorna kazna **120 €** prema čl. 22.).
+   - Sadrži brze akcije (uključenje vozila, kupnja kredita, ažuriranje kartice, usklađivanje tablice) i sažetak ključnih članaka zakona (čl. 16., 17., 19., 20. i 53.).
+2. **Registarske tablice i vozila:**
+   - Prijava službenih, privatnih ili unajmljenih (vanjskih) registarskih pločica (`HR` i `EU` formati s automatskom normalizacijom), kategorija vozila (`IA`, `I`, `II`, `III`, `IV`), najveće dopuštene mase (`kg`) i `EURO` emisijskog razreda.
+   - Za vozila teža od **3,5 t** (kategorije `III` i `IV`) sustav zakonski blokira `ALPR` i zahtijeva `ENC` uređaj (čl. 16.).
+   - Kontrola provjere dokumentacije (prometna dozvola / tehnički podaci — čl. 20. i 53., kazne za pravne osobe 1.000–1.900 €).
+3. **ENC uređaji:**
+   - Evidencija `HAC_ENC` (DSRC 5,8 GHz), `CROLIBERTAS_OBU` i `EETS_OBU` uređaja uz striktno **1:1 povezivanje s registarskom pločicom** vozila (čl. 19. zabranjuje prebacivanje ENC-a u drugo vozilo bez prijave promjene), praćenje ESNC migracije i montaže na vjetrobran.
+4. **Računi i kupnja kredita:**
+   - Vođenje **Prepaid** i **Postpaid** (kartičnih / R1 / EETS) računa uz automatsko upozorenje **60 dana** prije isteka kartice i blokadu ako je kartica istekla (čl. 17. — automatska odjava iz sustava).
+   - **Kupnja kredita (Prepaid nadoplata):** izravno uvećava saldo prepaid računa i bilježi transakciju `NADOPLATA`.
+   - **HUB-3 uplatnica:** automatski generira podatke za virman s HAC IBAN-om **`HR1523400091502010330`** i prvim 12 znamenki poziva na broj (model `HR00`) uz gumbe za brzo kopiranje.
+5. **Prolazi i kalkulator:**
+   - Kalkulator cestarina po dionicama (`HAC`, `Bina-Istra`, `AZM` i jedinstvene rute), kategorijama (`IA`–`IV`), načinu naplate (`ENC` s popustom `21,74 %`, zimski popust `33,48 %`, teški EURO V/EEV `+3 %`, EURO VI / EV `+7 %` naspram `ALPR` `0 %`) i povratnim putovanjima.
+   - Evidencija prolaza uz opciju **`Dodaj kao trošak CESTARINA u odabrani putni nalog`** (automatski preračunava troškove i ukupan iznos naloga) te **CSV izvoz** prilagođen za Excel (`UTF-8 BOM`, `;`, zaštita od formula).
+
+- **Poveznica s drugim modulima:**
+  - U modulu **`Tvrtka, radnici i vozila`** prikazan je stupac **`Crolibertas (ESNC)`** za svako vozilo s brzim prijelazom u ESNC modul.
+  - U modulu **`Putni nalozi`** (Korak 2 pri odabiru vozila) prikazuje se ESNC statusni banner odabranog vozila, a gumb za optimalnu rutu automatski primjenjuje pripadajući Crolibertas popust pri izračunu troška cestarine.
+
+---
+
 ## 5. Sigurnosna kopija i vraćanje podataka (Backup & Restore)
 
 Modul **`Sigurnosna kopija (Backup)`** u lijevom izborniku omogućuje jednostavnu izradu sigurnosne kopije i vraćanje podataka putem preglednika. Pristup imaju **Globalni Admin**, **Administrator tvrtke** te podkorisnici s uključenim pravom `canBackupRestore`.
@@ -278,7 +326,7 @@ Modul **`Sigurnosna kopija (Backup)`** u lijevom izborniku omogućuje jednostavn
 1. Otvorite modul **`Sigurnosna kopija (Backup)`**.
 2. U lijevom stupcu **1. Izrada sigurnosne kopije (Backup)** prikazan je trenutni broj zaposlenika, vozila, putnih naloga i loko vožnji aktivne tvrtke.
 3. Kliknite na plavi gumb **`Preuzmi sigurnosnu kopiju tvrtke (...)`**:
-   - Na vaše računalo preuzima se strukturirana `.json` datoteka (npr. `putni-nalozi-backup-adriatik-tehnologije-d-o-o-2026-11-14.json`) koja sadrži sve podatke te tvrtke (postavke, zaposlenike, vozila, putne naloge s troškovima, loko vožnje i korisnike tvrtke).
+   - Na vaše računalo preuzima se strukturirana `.json` datoteka (npr. `putni-nalozi-backup-adriatik-tehnologije-d-o-o-2026-11-14.json`) koja sadrži sve podatke te tvrtke (postavke, zaposlenike, vozila, putne naloge s troškovima, loko vožnje, **Crolibertas račune, ENC uređaje, ESNC prijave, transakcije** i korisnike tvrtke).
 4. **Cjelovita sigurnosna kopija sustava (samo za Globalnog Admina):**
    - Ako ste prijavljeni kao **Globalni Admin**, ispod se nalazi i ljubičasta sekcija s gumbom **`Preuzmi cjeloviti sustavski backup (Sve tvrtke i korisnici)`**.
    - Ova datoteka (`putni-nalozi-sustav-backup-YYYY-MM-DD.json`) sadrži kompletne podatke **svih registriranih tvrtki** i **svih korisničkih računa** u jednoj datoteci.
@@ -286,13 +334,13 @@ Modul **`Sigurnosna kopija (Backup)`** u lijevom izborniku omogućuje jednostavn
 ### 5.2. Vraćanje podataka iz sigurnosne kopije (Restore)
 
 1. U desnom stupcu **2. Vraćanje podataka (Restore)** kliknite na polje **`Kliknite za odabir .json datoteke sigurnosne kopije`** i odaberite prethodno spremljenu `.json` datoteku.
-2. Sustav će odmah provjeriti ispravnost datoteke i prikazati karticu **Pregled učitane sigurnosne kopije** (datum izvoza, autor, izvorna tvrtka, OIB te broj zaposlenika, vozila, putnih naloga i loko vožnji u datoteci).
+2. Sustav će odmah provjeriti ispravnost datoteke i prikazati karticu **Pregled učitane sigurnosne kopije** (datum izvoza, autor, izvorna tvrtka, OIB te broj zaposlenika, vozila, putnih naloga, loko vožnji i Crolibertas zapisa u datoteci).
 3. Odaberite jedan od dva načina vraćanja podataka:
 
 | Način vraćanja | Opis i kada ga koristiti |
 | :--- | :--- |
-| **Spoji s postojećim podacima (Merge) — *Preporučeno*** | **Zadržava sve postojeće zapise** u aktivnoj tvrtki i nadodaje nove zaposlenike, vozila, putne naloge i loko vožnje iz učitane datoteke (postojeći zaposlenici s istim OIB-om, vozila s istom registracijom i putni nalozi s istim brojem naloga inteligentno se povezuju/ažuriraju bez dupliciranja). Koristite kada želite dopuniti evidenciju ili uvesti podatke bez brisanja trenutnog stanja. |
-| **Zamijeni sve podatke tvrtke (Replace)** | **Briše trenutne zaposlenike, vozila, putne naloge i loko vožnje aktivne tvrtke** te ih u potpunosti zamjenjuje stanjem iz učitane sigurnosne kopije. Prije izvršavanja sustav traži dodatnu potvrdu. *Napomena:* Zamjena se odnosi isključivo na trenutno aktivnu tvrtku; podaci svih ostalih tvrtki u sustavu ostaju potpuno netaknuti. |
+| **Spoji s postojećim podacima (Merge) — *Preporučeno*** | **Zadržava sve postojeće zapise** u aktivnoj tvrtki i nadodaje nove zaposlenike, vozila, putne naloge, loko vožnje i Crolibertas zapise iz učitane datoteke (postojeći zaposlenici s istim OIB-om, vozila s istom registracijom, putni nalozi s istim brojem naloga te ENC uređaji/tablice inteligentno se povezuju/ažuriraju bez dupliciranja). Koristite kada želite dopuniti evidenciju ili uvesti podatke bez brisanja trenutnog stanja. |
+| **Zamijeni sve podatke tvrtke (Replace)** | **Briše trenutne zaposlenike, vozila, putne naloge, loko vožnje i Crolibertas zapise aktivne tvrtke** te ih u potpunosti zamjenjuje stanjem iz učitane sigurnosne kopije. Prije izvršavanja sustav traži dodatnu potvrdu. *Napomena:* Zamjena se odnosi isključivo na trenutno aktivnu tvrtku; podaci svih ostalih tvrtki u sustavu ostaju potpuno netaknuti. |
 
 4. Kliknite zeleni gumb **`Izvrši vraćanje podataka u tvrtku "..."`**. Po završetku prikazat će se točan sažetak vraćenih zapisa, a podaci u aplikaciji automatski će se osvježiti.
 
@@ -316,18 +364,22 @@ Modul **`Sigurnosna kopija (Backup)`** u lijevom izborniku omogućuje jednostavn
 - **Baza podataka:** Ugrađeni Node.js SQLite modul (`node:sqlite` — `DatabaseSync`) u WAL (*Write-Ahead Logging*) načinu rada, pohranjen u `data/putni_nalozi.db`
 - **Autentifikacija i sigurnost:** Lozinke se kriptografski hashiraju pomoću `node:crypto` (`scryptSync` sa slučajnim *saltom*), a sesija se održava putem potpisanog (`HMAC-SHA256`) `HttpOnly` kolačića `pn_session`.
 
-### 6.2. Pregled tablica u SQLite bazi podataka (`data/putni_nalozi.db`)
+### 6.2. Pregled tablica u SQLite bazi podataka (`data/putni_nalozi.db`, shema v4)
 
 | Tablica | Ključni stupci i namjena |
 | :--- | :--- |
 | **`companies`** | Registar svih tvrtki u sustavu (`id`, `name`, `oib`, `address`, `city`, `iban`, `director_name`, `order_prefix`, stope dnevnica i kilometraže, `active`, `created_at`). |
-| **`users`** | Korisnički računi sustava (`id`, `email`, `password_hash`, `full_name`, `role` (`global_admin` \| `company_admin` \| `user`), `company_id`, `permissions` (JSON string sa 7 boolean zastavica), `active`, `created_at`). |
+| **`users`** | Korisnički računi sustava (`id`, `email`, `password_hash`, `full_name`, `role` (`global_admin` \| `company_admin` \| `user`), `company_id`, `permissions` (JSON string sa 8 boolean zastavica), `active`, `created_at`). |
 | **`company_settings`** | Postavke i neoporezive stope po tvrtki (`company_id`, `name`, `oib`, `iban`, `per_diem_full`, `per_diem_half`, `mileage_rate`, `min_distance_km`, `meal_deduction_one_pct`, `meal_deduction_two_pct`). |
 | **`employees`** | Zaposlenici tvrtke (`id`, `company_id`, `full_name`, `oib`, `job_title`, `address`, `active`). |
 | **`vehicles`** | Službena i privatna vozila tvrtke (`id`, `company_id`, `ownership_type`, `make_model`, `license_plate`, `employee_id`, `current_odometer`, `active`). |
 | **`travel_orders`** | Putni nalozi izolirani po `company_id` (`id`, `company_id`, `order_number`, `year`, `seq_number`, `status`, `issue_date`, `employee_id`, `purpose`, `origin`, `destination`, `distance_km`, `departure_at`, `return_at`, `transport_type`, `vehicle_id`, `odometer_start`, `odometer_end`, `total_km`, `one_meal_days`, `two_meals_days`, `advance_payment_eur`, izračunati iznosi u EUR, `approved_by`). |
 | **`travel_expenses`** | Priloženi računi i ostali troškovi vezani uz putni nalog (`id`, `travel_order_id`, `category`, `description`, `receipt_number`, `expense_date`, `amount_eur`). |
 | **`loco_trips`** | Evidencija loko vožnji izolirana po `company_id` (`id`, `company_id`, `trip_date`, `employee_id`, `vehicle_id`, `origin`, `destination`, `purpose`, `odometer_start`, `odometer_end`, `distance_km`, `rate_eur`, `amount_eur`, `status`). |
+| **`crolibertas_accounts`** | Naplatni Crolibertas računi izolirani po `company_id` (`id`, `company_id`, `name`, `account_number`, `operator`, `payment_model`, `balance_eur`, `low_balance_threshold_eur`, `card_brand`, `card_last4`, `card_expiry`, `discount_pct`, `status`). |
+| **`crolibertas_enc_devices`** | ENC / OBU uređaji i 1:1 veza s tablicom vozila (`id`, `company_id`, `serial_number`, `device_type`, `vehicle_category`, `emission_class`, `account_id`, `vehicle_id`, `bound_license_plate`, `windshield_mounted`, `esnc_migrated`, `status`). |
+| **`crolibertas_enrollments`** | Prijava vozila i registarskih pločica u ESNC sustav (`id`, `company_id`, `vehicle_id`, `license_plate`, `plate_country`, `vehicle_category`, `emission_class`, `max_weight_kg`, `billing_mode`, `enc_device_id`, `account_id`, `esnc_status`, `docs_verified`). |
+| **`crolibertas_transactions`** | Povijest nadoplata kredita, prolaza autocestom, penala i korekcija (`id`, `company_id`, `tx_type`, `tx_date`, `account_id`, `enrollment_id`, `enc_device_id`, `vehicle_id`, `travel_order_id`, `highway`, `gross_amount_eur`, `discount_pct`, `amount_eur`, `balance_after_eur`). |
 
 ### 6.3. Pregled REST API ruta (`src/app/api/**`)
 
@@ -347,6 +399,11 @@ Sve API rute automatski provjeravaju sesiju prijavljenog korisnika, izoliraju po
 | `/api/vehicles` i `/api/vehicles/[id]` | `GET`, `POST`, `PUT`, `DELETE` | `canManageMasterData` (za izmjene) | Upravljanje vozilima aktivne tvrtke. |
 | `/api/travel-orders` i `/api/travel-orders/[id]` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` | `canManageTravelOrders` / `canApproveTravelOrders` | Dohvat, kreiranje, uređivanje, odobravanje statusa (`PATCH`) i brisanje putnih naloga aktivne tvrtke. |
 | `/api/loco-trips` i `/api/loco-trips/[id]` | `GET`, `POST`, `PATCH`, `DELETE` | `canManageLoco` (za izmjene) | Evidencija, promjena statusa isplate i brisanje loko vožnji aktivne tvrtke. |
+| `/api/crolibertas` | `GET` | Prijavljeni korisnik | Dohvat objedinjenog paketa računa, ENC uređaja, prijava vozila i transakcija aktivne tvrtke. |
+| `/api/crolibertas/accounts` i `/[id]` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` | `canManageCrolibertas` (za izmjene) | Upravljanje Crolibertas računima i karticama aktivne tvrtke. |
+| `/api/crolibertas/enc` i `/[id]` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` | `canManageCrolibertas` (za izmjene) | Evidencija ENC/OBU uređaja i 1:1 povezivanje s tablicom vozila. |
+| `/api/crolibertas/enrollments` i `/[id]` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` | `canManageCrolibertas` (za izmjene) | Prijava registarskih pločica (ALPR/ENC) i provjera dokumentacije u ESNC-u. |
+| `/api/crolibertas/transactions` i `/[id]` | `GET`, `POST`, `DELETE` | `canManageCrolibertas` (+ `canManageTravelOrders` za `CESTARINA` sync) | Kupnja kredita (`NADOPLATA`), evidentiranje prolaza/penala s ažuriranjem prepaid salda i sinkronizacijom na putni nalog te storno uz povrat salda. |
 | `/api/backup` | `GET` | `canBackupRestore` | Izvoz strukturirane JSON sigurnosne kopije (`?scope=company` za aktivnu tvrtku ili `?scope=all` za cijeli sustav — `global_admin`). |
 | `/api/restore` | `POST` | `canBackupRestore` | Vraćanje podataka iz JSON sigurnosne kopije uz odabrani način rada (`mode: "merge" \| "replace"`). |
 
