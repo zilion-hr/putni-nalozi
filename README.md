@@ -6,6 +6,8 @@ Moderna **multi-tenant (više tvrtki)** i **višekorisnička (RBAC)** web aplika
 > Cjelovite upute za rad po ulogama, opis svih prava pristupa, upute za Backup & Restore te pregled API-ja potražite u datoteci **[DOKUMENTACIJA.md](./DOKUMENTACIJA.md)**.
 > 🛡️ **Izvješće o testiranju i sigurnosnom auditu:**
 > Rezultate funkcionalnog, RBAC i sigurnosnog (OWASP Top 10) testiranja potražite u datoteci **[IZVJESCE_O_TESTIRANJU.md](./IZVJESCE_O_TESTIRANJU.md)**.
+> 🚀 **Tehnički plan komercijalizacije (SaaS roadmap):**
+> Pregled snažnih temelja i 3-fazni plan nadogradnje do komercijalnog SaaS proizvoda pogledajte u **[TEHNICKI_PLAN_KOMERCIJALIZACIJE.md](./TEHNICKI_PLAN_KOMERCIJALIZACIJE.md)**.
 
 ---
 
@@ -135,4 +137,4 @@ Paket obuhvaća **36 automatskih testova u 6 cjelina** (`auth.test.ts`, `crolibe
 
 ---
 
-Za detaljne upute o korištenju svih modula, administraciji tvrtki i korisnika, Cloudflare Workers objavi te izradi sigurnosnih kopija pročitajte **[DOKUMENTACIJA.md](./DOKUMENTACIJA.md)**, a detalje provedenih sigurnosnih i funkcionalnih testova pogledajte u **[IZVJESCE_O_TESTIRANJU.md](./IZVJESCE_O_TESTIRANJU.md)**.
+Za detaljne upute o korištenju svih modula, administraciji tvrtki i korisnika, Cloudflare Workers objavi te izradi sigurnosnih kopija pročitajte **[DOKUMENTACIJA.md](./DOKUMENTACIJA.md)**, detalje provedenih sigurnosnih i funkcionalnih testova pogledajte u **[IZVJESCE_O_TESTIRANJU.md](./IZVJESCE_O_TESTIRANJU.md)**, a 3-fazni plan za produkcijski SaaS u **[TEHNICKI_PLAN_KOMERCIJALIZACIJE.md](./TEHNICKI_PLAN_KOMERCIJALIZACIJE.md)**.

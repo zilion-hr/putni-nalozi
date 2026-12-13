@@ -423,15 +423,17 @@ Sustav **Putni Nalozi HR** ugrađuje višeslojne sigurnosne mehanizme koji štit
    - Svaki API poziv na poslužitelju prisilno filtrira i provjerava zapise prema `session.activeCompanyId`.
    - Korisnici s ulogom `company_admin` ili `user` ne mogu prebaciti aktivnu tvrtku putem `?companyId=` parametra, `x-company-id` zaglavlja ili `/api/auth/me`, a svaki pokušaj pristupa ili izmjene tuđeg zapisa po ID-u vraća `404 Not Found` ili `403 Forbidden`.
 4. **Striktna RBAC kontrola na poslužitelju i trenutni opoziv ovlasti:**
-   - Svih 7 pojedinačnih ovlasti (`UserPermissions`) te administrativne uloge (`global_admin`, `company_admin`) provjeravaju se izravno iz baze podataka pri svakom HTTP zahtjevu.
+   - Svih 8 pojedinačnih ovlasti (`UserPermissions`) te administrativne uloge (`global_admin`, `company_admin`) provjeravaju se izravno iz baze podataka pri svakom HTTP zahtjevu.
    - Oduzimanje ovlasti ili deaktivacija korisnika (`active = 0`) stupa na snagu **trenutačno** na postojećoj sesiji bez čekanja na odjavu ili istek kolačića.
    - Onemogućena je svaka eskalacija privilegija putem `/api/users`, `/api/auth/me` ili učitavanjem manipulirane sigurnosne kopije u `/api/restore`.
 5. **Zaštita od SQL, XML (JOPPD) i CSV Formula Injection napada:**
    - Svi upiti prema SQLite bazi koriste isključivo parametrizirane `?` upite (`Prepared Statements`).
    - Generiranje JOPPD XML obrasca koristi `escapeXml` za sve specijalne znakove (`<`, `>`, `&`, `"`, `'`).
-   - Izvoz u CSV (`JOPPD CSV` i `Analitika Excel CSV`) koristi `escapeCsvCell` koji automatski neutralizira potencijalno opasne Excel formule koje počinju znakovima `=`, `+`, `-` ili `@`.
+   - Izvoz u CSV (`JOPPD CSV`, `Analitika Excel CSV` i `Crolibertas prolazi`) koristi `escapeCsvCell` koji automatski neutralizira potencijalno opasne Excel formule koje počinju znakovima `=`, `+`, `-` ili `@`.
 6. **Sigurnosna HTTP zaglavlja (`next.config.ts`):**
    - Na svim odgovorima poslužitelja postavljena su zaglavlja `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` i `Permissions-Policy`.
 
 > 🛡️ **Cjelovito izvješće o testiranju i sigurnosnoj reviziji:**
 > Detaljan pregled svih provedenih funkcionalnih, poreznih, RBAC i sigurnosnih (OWASP Top 10) testova potražite u dokumentu **[IZVJESCE_O_TESTIRANJU.md](./IZVJESCE_O_TESTIRANJU.md)**.
+> 🚀 **Tehnički plan komercijalizacije:**
+> Arhitektonski plan prelaska na produkcijsku B2B SaaS verziju (Faza 1–3) dostupan je u **[TEHNICKI_PLAN_KOMERCIJALIZACIJE.md](./TEHNICKI_PLAN_KOMERCIJALIZACIJE.md)**.
