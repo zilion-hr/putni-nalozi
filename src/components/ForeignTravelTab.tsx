@@ -9,7 +9,13 @@ import {
   Printer,
   Search,
 } from "lucide-react";
-import { formatDateTimeHr, formatEur } from "@/lib/croatian-rules";
+import {
+  formatDateHr,
+  formatDateTimeHr,
+  formatEur,
+} from "@/lib/croatian-rules";
+import { formatTodayIsoLocal } from "@/lib/hr-date";
+import { HrDateTimeInput } from "./HrDatePickers";
 import {
   calculateForeignPerDiem,
   FOREIGN_PER_DIEM_COUNTRIES,
@@ -169,7 +175,7 @@ export default function ForeignTravelTab({
               OBRAČUN INOZEMNOG PUTNOG NALOGA
             </div>
             <div className="text-slate-600">
-              Datum ispisa: {new Date().toLocaleDateString("hr-HR")}
+              Datum ispisa: {formatDateHr(formatTodayIsoLocal())}
             </div>
           </div>
         </div>
@@ -270,10 +276,9 @@ export default function ForeignTravelTab({
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   1. Polazak iz RH (sjedište)
                 </label>
-                <input
-                  type="datetime-local"
+                <HrDateTimeInput
                   value={departureAt}
-                  onChange={(e) => setDepartureAt(e.target.value)}
+                  onChange={setDepartureAt}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -282,10 +287,9 @@ export default function ForeignTravelTab({
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   2. Prelazak granice (izlaz iz RH)
                 </label>
-                <input
-                  type="datetime-local"
+                <HrDateTimeInput
                   value={borderExitAt}
-                  onChange={(e) => setBorderExitAt(e.target.value)}
+                  onChange={setBorderExitAt}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -294,10 +298,9 @@ export default function ForeignTravelTab({
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   3. Prelazak granice (povratak u RH)
                 </label>
-                <input
-                  type="datetime-local"
+                <HrDateTimeInput
                   value={borderReturnAt}
-                  onChange={(e) => setBorderReturnAt(e.target.value)}
+                  onChange={setBorderReturnAt}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -306,10 +309,9 @@ export default function ForeignTravelTab({
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   4. Povratak u RH (sjedište)
                 </label>
-                <input
-                  type="datetime-local"
+                <HrDateTimeInput
                   value={returnAt}
-                  onChange={(e) => setReturnAt(e.target.value)}
+                  onChange={setReturnAt}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>

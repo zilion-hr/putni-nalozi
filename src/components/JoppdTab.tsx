@@ -13,6 +13,11 @@ import {
 } from "lucide-react";
 import { formatEur, round2 } from "@/lib/croatian-rules";
 import {
+  formatCurrentMonthIsoLocal,
+  formatTodayIsoLocal,
+} from "@/lib/hr-date";
+import { HrDateInput, HrMonthInput } from "./HrDatePickers";
+import {
   buildJoppdRecords,
   formatJoppdReportLabel,
   generateJoppdCsv,
@@ -75,13 +80,13 @@ export default function JoppdTab({
   }, [orders, locoTrips]);
 
   const [monthFilter, setMonthFilter] = useState<string>(
-    () => availableMonths[0] || new Date().toISOString().slice(0, 7)
+    () => availableMonths[0] || formatCurrentMonthIsoLocal()
   );
   const [statusFilter, setStatusFilter] = useState<StatusFilterMode>(
     "OBRACUNAT_ISPLACEN"
   );
   const [reportDate, setReportDate] = useState<string>(() =>
-    new Date().toISOString().slice(0, 10)
+    formatTodayIsoLocal()
   );
   const [showXmlPreview, setShowXmlPreview] = useState(false);
   const [copiedXml, setCopiedXml] = useState(false);
@@ -235,14 +240,15 @@ export default function JoppdTab({
               htmlFor="joppd-month"
               className="block text-xs font-medium uppercase tracking-wide text-slate-500"
             >
-              Mjesec obračuna (YYYY-MM)
+              Mjesec obračuna
             </label>
             <div className="mt-1 flex gap-2">
-              <input
+              <HrMonthInput
                 id="joppd-month"
-                type="month"
                 value={monthFilter === "ALL" ? "" : monthFilter}
-                onChange={(e) => setMonthFilter(e.target.value || "ALL")}
+                onChange={(val) => setMonthFilter(val || "ALL")}
+                placeholder="Svi mjeseci"
+                allowClear
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
               />
               <button
@@ -293,12 +299,13 @@ export default function JoppdTab({
               </span>
               )
             </label>
-            <input
+            <HrDateInput
               id="joppd-report-date"
-              type="date"
               value={reportDate}
-              onChange={(e) => setReportDate(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+              onChange={setReportDate}
+              wrapperClassName="relative mt-1 w-full"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+              required
             />
           </div>
         </div>

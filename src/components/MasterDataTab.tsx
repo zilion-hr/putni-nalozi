@@ -1,11 +1,25 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Building2, Car, Plus, RotateCcw, Save, Users } from "lucide-react";
+import {
+  Building2,
+  Car,
+  Plus,
+  Radio,
+  RotateCcw,
+  Save,
+  Users,
+} from "lucide-react";
+import {
+  BILLING_MODE_LABELS,
+  evaluateVehicleCompliance,
+  LANE_STATUS_LABELS,
+} from "@/lib/crolibertas";
 import { DEFAULT_CROATIAN_RATES } from "@/lib/croatian-rules";
 import { apiFetch } from "@/lib/demo-seed";
 import type {
   CompanySettings,
+  CrolibertasDataBundle,
   Employee,
   Vehicle,
   VehicleOwnership,
@@ -15,6 +29,8 @@ interface MasterDataTabProps {
   settings: CompanySettings;
   employees: Employee[];
   vehicles: Vehicle[];
+  crolibertasData?: CrolibertasDataBundle;
+  onOpenCrolibertas?: () => void;
   onRefresh: () => void;
 }
 
@@ -22,6 +38,8 @@ export default function MasterDataTab({
   settings,
   employees,
   vehicles,
+  crolibertasData,
+  onOpenCrolibertas,
   onRefresh,
 }: MasterDataTabProps) {
   // Company settings form
@@ -552,51 +570,136 @@ export default function MasterDataTab({
                 <th className="py-2 pr-3">Marka i model</th>
                 <th className="py-2 pr-3">Registracija</th>
                 <th className="py-2 pr-3">Zaposlenik</th>
+                <th className="py-2 pr-3">Crolibertas (ESNC)</th>
                 <th className="py-2 pr-3 text-right">Zadnje brojilo</th>
                 <th className="py-2 text-right">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {vehicles.map((v) => (
-                <tr key={v.id}>
-                  <td className="py-2.5 pr-3">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                        v.ownership_type === "PRIVATNO"
-                          ? "bg-blue-100 text-blue-800"
-                          : "bg-slate-200 text-slate-800"
-                      }`}
-                    >
-                      {v.ownership_type === "PRIVATNO" ? "Privatno" : "Službeno"}
-                    </span>
-                  </td>
-                  <td className="py-2.5 pr-3 font-medium text-slate-900">
-                    {v.make_model}
-                  </td>
-                  <td className="py-2.5 pr-3 font-mono font-semibold text-slate-800">
-                    {v.license_plate}
-                  </td>
-                  <td className="py-2.5 pr-3 text-slate-600">
-                    {v.employee_name || "Sva vozila tvrtke"}
-                  </td>
-                  <td className="py-2.5 pr-3 text-right font-mono text-slate-700">
-                    {v.current_odometer.toLocaleString("hr-HR")} km
-                  </td>
-                  <td className="py-2.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => toggleVehicleActive(v)}
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                        v.active === 1
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-slate-200 text-slate-600"
-                      }`}
-                    >
-                      {v.active === 1 ? "Aktivno" : "Neaktivno"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {vehicles.map((v) => {
+                const enr =
+                  crolibertasData?.enrollments.find(
+                    (e) => e.vehicle_id === v.id
+                  ) || null;
+                const enc =
+                  (enr?.enc_device_id != null
+                    ? crolibertasData?.encDevices.find(
+                        (d) => d.id === enr.enc_device_id
+                      )
+                    : undefined) ||
+                  crolibertasData?.encDevices.find(
+                    (d) => d.vehicle_id === v.id
+                  ) ||
+                  null;
+                const acc =
+                  (enr?.account_id != null
+                    ? crolibertasData?.accounts.find(
+                        (a) => a.id === enr.account_id
+                      )
+                    : undefined) ||
+                  (enc?.account_id != null
+                    ? crolibertasData?.accounts.find(
+                        (a) => a.id === enc.account_id
+                      )
+                    : undefined) ||
+                  null;
+                const comp = crolibertasData
+                  ? evaluateVehicleCompliance({
+                      vehicle: v,
+                      enrollment: enr,
+                      encDevice: enc,
+                      account: acc,
+                    })
+                  : null;
+
+                return (
+                  <tr key={v.id}>
+                    <td className="py-2.5 pr-3">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          v.ownership_type === "PRIVATNO"
+                            ? "bg-blue-100 text-blue-800"
+                            : "bg-slate-200 text-slate-800"
+                        }`}
+                      >
+                        {v.ownership_type === "PRIVATNO"
+                          ? "Privatno"
+                          : "Službeno"}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-3 font-medium text-slate-900">
+                      {v.make_model}
+                    </td>
+                    <td className="py-2.5 pr-3 font-mono font-semibold text-slate-800">
+                      {v.license_plate}
+                    </td>
+                    <td className="py-2.5 pr-3 text-slate-600">
+                      {v.employee_name || "Sva vozila tvrtke"}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      {comp ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            title={
+                              comp.issues[0]?.message ||
+                              LANE_STATUS_LABELS[comp.laneStatus]
+                            }
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
+                              comp.laneStatus === "ZELENA_TRAKA"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : comp.laneStatus === "ZUTA_TRAKA"
+                                ? "bg-amber-50 text-amber-800 border-amber-200"
+                                : "bg-red-50 text-red-700 border-red-200"
+                            }`}
+                          >
+                            {comp.enrollment
+                              ? `${
+                                  BILLING_MODE_LABELS[
+                                    comp.enrollment.billing_mode
+                                  ]
+                                } (${comp.enrollment.vehicle_category})`
+                              : "Nije uključeno"}
+                          </span>
+                          {comp.encDevice && (
+                            <span className="text-[10px] font-mono text-slate-500">
+                              {comp.encDevice.serial_number}
+                            </span>
+                          )}
+                          {onOpenCrolibertas && (
+                            <button
+                              type="button"
+                              onClick={onOpenCrolibertas}
+                              title={LANE_STATUS_LABELS[comp.laneStatus]}
+                              className="inline-flex items-center gap-0.5 text-[11px] font-medium text-indigo-700 hover:underline cursor-pointer"
+                            >
+                              <Radio className="w-3 h-3" />
+                              ESNC
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-mono text-slate-700">
+                      {v.current_odometer.toLocaleString("hr-HR")} km
+                    </td>
+                    <td className="py-2.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => toggleVehicleActive(v)}
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          v.active === 1
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-slate-200 text-slate-600"
+                        }`}
+                      >
+                        {v.active === 1 ? "Aktivno" : "Neaktivno"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

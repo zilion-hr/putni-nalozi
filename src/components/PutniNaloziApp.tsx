@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   ArrowRight,
   BarChart3,
   Briefcase,
@@ -15,31 +16,35 @@ import {
   FileText,
   Globe,
   LogOut,
+  Menu,
   Navigation,
   Plus,
   Printer,
+  Radio,
   Route,
   Search,
   Shield,
   ShieldCheck,
   Trash2,
-  UserCheck,
   Wallet,
   X,
 } from "lucide-react";
+import { evaluateFleetCompliance } from "@/lib/crolibertas";
 import {
   formatDateHr,
+  formatDateTimeHr,
   formatEur,
   ORDER_STATUS_LABELS,
   round2,
   TRANSPORT_TYPE_LABELS,
 } from "@/lib/croatian-rules";
-import { apiFetch } from "@/lib/demo-seed";
+import { apiFetch, INITIAL_DEMO_CROLIBERTAS_DATA } from "@/lib/demo-seed";
 import {
   ALL_PERMISSIONS,
   type AuthSession,
   type Company,
   type CompanySettings,
+  type CrolibertasDataBundle,
   type Employee,
   type LocoTrip,
   type OrderStatus,
@@ -51,6 +56,7 @@ import {
 import AnalyticsTab from "./AnalyticsTab";
 import BackupRestoreTab from "./BackupRestoreTab";
 import CroatiaRouteMap from "./CroatiaRouteMap";
+import CrolibertasTab from "./CrolibertasTab";
 import ForeignTravelTab from "./ForeignTravelTab";
 import JoppdTab from "./JoppdTab";
 import LocoTab from "./LocoTab";
@@ -64,6 +70,7 @@ type ActiveTab =
   | "ORDERS"
   | "FOREIGN"
   | "LOCO"
+  | "CROLIBERTAS"
   | "JOPPD"
   | "ANALYTICS"
   | "MASTER"
@@ -83,12 +90,20 @@ interface NavItemConfig {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: number;
+  badgeTone?: "default" | "danger";
 }
 
 interface NavGroupConfig {
   title: string;
   items: NavItemConfig[];
 }
+
+const TAX_RATE_BADGE_TABS = new Set<ActiveTab>([
+  "ORDERS",
+  "FOREIGN",
+  "LOCO",
+  "JOPPD",
+]);
 
 const TAB_META: Record<ActiveTab, { title: string; subtitle: string }> = {
   ORDERS: {
@@ -105,6 +120,11 @@ const TAB_META: Record<ActiveTab, { title: string; subtitle: string }> = {
     title: "Loko vožnja",
     subtitle:
       "Evidencija gradskih i lokalnih vožnji te obračun naknade po kilometru",
+  },
+  CROLIBERTAS: {
+    title: "Crolibertas (ESNC)",
+    subtitle:
+      "Novi hrvatski sustav elektroničke naplate cestarine — ENC, tablice, kredit i prolazi",
   },
   JOPPD: {
     title: "JOPPD obrazac",
@@ -137,12 +157,6 @@ const ROLE_HEADER_LABELS: Record<UserRole, string> = {
   global_admin: "Globalni Admin",
   company_admin: "Administrator tvrtke",
   user: "Korisnik",
-};
-
-const ROLE_HEADER_BADGE: Record<UserRole, string> = {
-  global_admin: "bg-purple-50 text-purple-700 border-purple-200",
-  company_admin: "bg-blue-50 text-blue-700 border-blue-200",
-  user: "bg-slate-100 text-slate-700 border-slate-200",
 };
 
 const STATUS_STYLE: Record<string, { badge: string; dot: string }> = {
@@ -184,10 +198,51 @@ export default function PutniNaloziApp({
   const [session, setSession] = useState<AuthSession | null>(null);
   const [allCompanies, setAllCompanies] = useState<Company[]>([]);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>("ORDERS");
+  const [selectedTab, setSelectedTab] = useState<ActiveTab>("ORDERS");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const [pendingDeleteOrder, setPendingDeleteOrder] = useState<{
+    id: number;
+    orderNumber: string;
+  } | null>(null);
+  const [deletingOrder, setDeletingOrder] = useState(false);
+
+  const [toast, setToast] = useState<{
+    id: number;
+    type: "success" | "error" | "info";
+    message: string;
+  } | null>(null);
+
+  const showToast = useCallback(
+    (message: string, type: "success" | "error" | "info" = "success") => {
+      setToast({ id: Date.now(), type, message });
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => {
+      setToast((curr) => (curr && curr.id === toast.id ? null : curr));
+    }, 3600);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  useEffect(() => {
+    if (!mobileNavOpen && !pendingDeleteOrder) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileNavOpen(false);
+        setPendingDeleteOrder(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileNavOpen, pendingDeleteOrder]);
 
   const switchTab = (tab: ActiveTab) => {
-    setActiveTab(tab);
+    setSelectedTab(tab);
+    setMobileNavOpen(false);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "instant" });
     }
@@ -198,6 +253,8 @@ export default function PutniNaloziApp({
   const [vehicles, setVehicles] = useState<Vehicle[]>(initialVehicles);
   const [orders, setOrders] = useState<TravelOrder[]>(initialOrders);
   const [locoTrips, setLocoTrips] = useState<LocoTrip[]>(initialLocoTrips);
+  const [crolibertasData, setCrolibertasData] =
+    useState<CrolibertasDataBundle>(INITIAL_DEMO_CROLIBERTAS_DATA);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -230,12 +287,13 @@ export default function PutniNaloziApp({
     session?.user.role === "company_admin";
 
   const refreshAll = useCallback(async () => {
-    const [sRes, eRes, vRes, oRes, lRes, meRes] = await Promise.all([
+    const [sRes, eRes, vRes, oRes, lRes, crolibRes, meRes] = await Promise.all([
       apiFetch("/api/settings"),
       apiFetch("/api/employees"),
       apiFetch("/api/vehicles"),
       apiFetch("/api/travel-orders"),
       apiFetch("/api/loco-trips"),
+      apiFetch("/api/crolibertas"),
       apiFetch("/api/auth/me"),
     ]);
     if (sRes.ok) setSettings(await sRes.json());
@@ -243,6 +301,7 @@ export default function PutniNaloziApp({
     if (vRes.ok) setVehicles(await vRes.json());
     if (oRes.ok) setOrders(await oRes.json());
     if (lRes.ok) setLocoTrips(await lRes.json());
+    if (crolibRes.ok) setCrolibertasData(await crolibRes.json());
     if (meRes.ok) {
       const meData = (await meRes.json()) as AuthSession;
       setSession(meData);
@@ -289,11 +348,12 @@ export default function PutniNaloziApp({
       const cRes = await apiFetch("/api/companies");
       if (cRes.ok) setAllCompanies(await cRes.json());
     }
-    setActiveTab("ORDERS");
+    setSelectedTab("ORDERS");
     await refreshAll();
   };
 
   const handleLogout = async () => {
+    setMobileNavOpen(false);
     await apiFetch("/api/auth/logout", { method: "POST" });
     setSession(null);
     setSelectedMapOrderId(null);
@@ -309,7 +369,15 @@ export default function PutniNaloziApp({
       const updatedSession = (await res.json()) as AuthSession;
       setSession(updatedSession);
       setSelectedMapOrderId(null);
+      setMobileNavOpen(false);
       await refreshAll();
+      const targetCompany = allCompanies.find((c) => c.id === companyId);
+      showToast(
+        targetCompany
+          ? `Aktivna tvrtka: ${targetCompany.name}`
+          : "Aktivna tvrtka je promijenjena.",
+        "info"
+      );
     }
   };
 
@@ -349,23 +417,48 @@ export default function PutniNaloziApp({
     });
     if (res.ok) {
       await refreshAll();
+      showToast(
+        `Status naloga ${order.order_number} promijenjen u „${ORDER_STATUS_LABELS[nextStatus] || nextStatus}“.`
+      );
+    } else {
+      showToast("Nije moguće promijeniti status naloga.", "error");
     }
   };
 
-  const handleDeleteOrder = async (id: number, orderNumber: string) => {
+  const handleDeleteOrder = (id: number, orderNumber: string) => {
     if (!effectivePermissions.canManageTravelOrders) return;
-    if (!confirm(`Jeste li sigurni da želite obrisati nalog ${orderNumber}?`))
+    setPendingDeleteOrder({ id, orderNumber });
+  };
+
+  const confirmDeleteOrder = async () => {
+    if (!pendingDeleteOrder || !effectivePermissions.canManageTravelOrders) {
       return;
-    const res = await apiFetch(`/api/travel-orders/${id}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
-      if (selectedMapOrderId === id) {
-        setSelectedMapOrderId(null);
+    }
+    const { id, orderNumber } = pendingDeleteOrder;
+    setDeletingOrder(true);
+    try {
+      const res = await apiFetch(`/api/travel-orders/${id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        if (selectedMapOrderId === id) {
+          setSelectedMapOrderId(null);
+        }
+        setPendingDeleteOrder(null);
+        await refreshAll();
+        showToast(`Putni nalog ${orderNumber} je obrisan.`, "info");
+      } else {
+        showToast("Greška pri brisanju putnog naloga.", "error");
       }
-      refreshAll();
+    } finally {
+      setDeletingOrder(false);
     }
   };
+
+  const crolibertasSummary = useMemo(
+    () => evaluateFleetCompliance(vehicles, crolibertasData),
+    [vehicles, crolibertasData]
+  );
 
   const navGroups: NavGroupConfig[] = useMemo(() => {
     const groups: NavGroupConfig[] = [];
@@ -389,6 +482,18 @@ export default function PutniNaloziApp({
         label: "Loko vožnja",
         icon: Navigation,
         badge: locoTrips.length,
+      });
+    }
+    if (effectivePermissions.canManageCrolibertas) {
+      evidencijaItems.push({
+        id: "CROLIBERTAS",
+        label: "Crolibertas (ESNC)",
+        icon: Radio,
+        badge:
+          crolibertasSummary.errorCount > 0
+            ? crolibertasSummary.errorCount
+            : crolibertasData.enrollments.length,
+        badgeTone: crolibertasSummary.errorCount > 0 ? "danger" : "default",
       });
     }
     groups.push({
@@ -454,6 +559,8 @@ export default function PutniNaloziApp({
   }, [
     orders.length,
     locoTrips.length,
+    crolibertasSummary.errorCount,
+    crolibertasData.enrollments.length,
     effectivePermissions,
     canAccessAdminTab,
     session?.user.role,
@@ -465,14 +572,11 @@ export default function PutniNaloziApp({
   );
 
   // Ensure activeTab is allowed for current user
-  useEffect(() => {
-    if (
-      flatNavItems.length > 0 &&
-      !flatNavItems.some((item) => item.id === activeTab)
-    ) {
-      setActiveTab("ORDERS");
-    }
-  }, [flatNavItems, activeTab]);
+  const activeTab: ActiveTab =
+    flatNavItems.length > 0 &&
+    !flatNavItems.some((item) => item.id === selectedTab)
+      ? "ORDERS"
+      : selectedTab;
 
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -552,7 +656,7 @@ export default function PutniNaloziApp({
       <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-slate-950 text-slate-100 border-r border-slate-800/80 z-30">
         {/* Brand */}
         <div className="px-5 py-4 flex items-center gap-3 border-b border-white/10">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-sm shadow-blue-500/20 shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-blue-700 flex items-center justify-center shadow-sm shadow-blue-600/20 shrink-0">
             <Briefcase className="w-4 h-4 text-white" />
           </div>
           <div className="min-w-0">
@@ -566,7 +670,10 @@ export default function PutniNaloziApp({
         </div>
 
         {/* Grouped Navigation */}
-        <nav className="flex-1 px-3 py-3 space-y-3.5 overflow-y-auto">
+        <nav
+          aria-label="Glavna navigacija"
+          className="flex-1 px-3 py-3 space-y-3.5 overflow-y-auto"
+        >
           {navGroups.map((group) => (
             <div key={group.title} className="space-y-1">
               <div className="px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
@@ -575,10 +682,12 @@ export default function PutniNaloziApp({
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
+                const isDangerBadge = item.badgeTone === "danger";
                 return (
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={isActive ? "page" : undefined}
                     onClick={() => switchTab(item.id)}
                     className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[13px] font-medium transition-all cursor-pointer ${
                       isActive
@@ -596,8 +705,15 @@ export default function PutniNaloziApp({
                     </span>
                     {item.badge !== undefined && (
                       <span
+                        title={
+                          isDangerBadge
+                            ? "Broj otvorenih upozorenja / neusklađenosti"
+                            : undefined
+                        }
                         className={`rounded-full px-2 py-0.5 text-[11px] font-mono font-medium tabular-nums shrink-0 ${
-                          isActive
+                          isDangerBadge
+                            ? "bg-rose-500/20 text-rose-200 border border-rose-400/40"
+                            : isActive
                             ? "bg-blue-500/25 text-blue-200 border border-blue-400/30"
                             : "bg-slate-900 text-slate-400 border border-slate-800"
                         }`}
@@ -673,140 +789,190 @@ export default function PutniNaloziApp({
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
-        {/* Mobile & Tablet Header (Responsive multi-row without scrollbar) */}
-        <header className="no-print lg:hidden bg-slate-950 text-slate-100 px-3.5 sm:px-5 py-3 sticky top-0 z-30 border-b border-slate-800 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shrink-0">
-                <Briefcase className="w-4 h-4 text-white" />
-              </div>
-              <div className="min-w-0">
-                <div className="font-semibold text-sm text-white truncate">
-                  {settings.name}
+      {/* Mobile & Tablet Slide-Over Navigation Drawer */}
+      {mobileNavOpen && (
+        <div
+          className="no-print fixed inset-0 z-50 lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigacijski izbornik"
+        >
+          <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <aside className="relative w-72 max-w-[85vw] h-full bg-slate-950 text-slate-100 border-r border-slate-800 flex flex-col shadow-2xl z-10">
+            <div className="px-4 py-3.5 flex items-center justify-between gap-2 border-b border-white/10">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-blue-700 flex items-center justify-center shrink-0">
+                  <Briefcase className="w-4 h-4 text-white" />
                 </div>
-                <div className="text-[11px] text-slate-400 truncate">
-                  {session.user.full_name} ·{" "}
-                  {ROLE_HEADER_LABELS[session.user.role]}
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-white truncate">
+                    Putni Nalozi HR
+                  </div>
+                  <div className="text-[11px] text-slate-400 truncate">
+                    {settings.name}
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-              {effectivePermissions.canManageTravelOrders && (
-                <button
-                  type="button"
-                  onClick={openNewOrder}
-                  className="inline-flex items-center gap-1 rounded-xl bg-blue-600 hover:bg-blue-700 px-2.5 py-1.5 text-xs font-semibold text-white transition cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Novi nalog</span>
-                </button>
-              )}
               <button
                 type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition cursor-pointer"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="Zatvori izbornik"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
               >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Odjava</span>
+                <X className="w-4 h-4" />
               </button>
             </div>
-          </div>
 
-          {isGlobalAdmin && allCompanies.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <span className="text-[11px] text-slate-400 shrink-0">
-                Aktivna tvrtka:
-              </span>
-              <select
-                value={session.activeCompanyId}
-                onChange={(e) => handleSwitchCompany(Number(e.target.value))}
-                className="flex-1 min-w-[180px] rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1 text-xs text-white"
-              >
-                {allCompanies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} (OIB: {c.oib})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* Responsive 2-row grid menu without any horizontal scrollbar */}
-          <nav
-            aria-label="Glavna navigacija"
-            className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-2.5 border-t border-white/10"
-          >
-            {flatNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => switchTab(item.id)}
-                  className={`flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl text-xs font-medium transition cursor-pointer min-w-0 ${
-                    isActive
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "bg-slate-900/90 text-slate-300 hover:bg-white/10 hover:text-white border border-white/5"
-                  }`}
+            {isGlobalAdmin && allCompanies.length > 0 && (
+              <div className="px-4 py-3 border-b border-white/10 space-y-1.5">
+                <label
+                  htmlFor="mobile-company-switch"
+                  className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400"
                 >
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <Icon
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        isActive ? "text-white" : "text-slate-400"
-                      }`}
-                    />
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  {item.badge !== undefined && (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-mono font-semibold tabular-nums shrink-0 ${
-                        isActive
-                          ? "bg-white/20 text-white"
-                          : "bg-slate-800 text-slate-300"
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </header>
+                  Aktivna tvrtka
+                </label>
+                <select
+                  id="mobile-company-switch"
+                  value={session.activeCompanyId}
+                  onChange={(e) => handleSwitchCompany(Number(e.target.value))}
+                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
+                >
+                  {allCompanies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} (OIB: {c.oib})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
-        {/* Sticky Top Header Bar (Desktop) */}
-        <header className="no-print hidden lg:flex lg:flex-wrap sticky top-0 z-20 min-h-20 h-auto py-3 items-center justify-between gap-x-6 gap-y-2.5 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-6 xl:px-8">
-          <div className="min-w-[280px] flex-1 overflow-hidden">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <h1 className="text-base font-semibold tracking-tight text-slate-900 truncate max-w-full">
-                {activeMeta.title}
-              </h1>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 whitespace-nowrap shrink-0">
-                <ShieldCheck className="w-3 h-3 shrink-0" />
-                Službene stope RH · Neoporezivo
-              </span>
+            <nav
+              aria-label="Mobilna navigacija"
+              className="flex-1 px-3 py-3 space-y-3.5 overflow-y-auto"
+            >
+              {navGroups.map((group) => (
+                <div key={group.title} className="space-y-1">
+                  <div className="px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    {group.title}
+                  </div>
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeTab === item.id;
+                    const isDangerBadge = item.badgeTone === "danger";
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-current={isActive ? "page" : undefined}
+                        onClick={() => switchTab(item.id)}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-all cursor-pointer ${
+                          isActive
+                            ? "bg-white/10 text-white ring-1 ring-white/15 shadow-xs"
+                            : "text-slate-400 hover:bg-white/[0.06] hover:text-slate-100"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon
+                            className={`w-4 h-4 shrink-0 ${
+                              isActive ? "text-blue-400" : "text-slate-400"
+                            }`}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {item.badge !== undefined && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-mono font-medium tabular-nums shrink-0 ${
+                              isDangerBadge
+                                ? "bg-rose-500/20 text-rose-200 border border-rose-400/40"
+                                : isActive
+                                ? "bg-blue-500/25 text-blue-200 border border-blue-400/30"
+                                : "bg-slate-900 text-slate-400 border border-slate-800"
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </nav>
+
+            <div className="px-4 py-3.5 border-t border-white/10 text-xs bg-slate-950/90 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-semibold text-slate-100 truncate">
+                    {session.user.full_name}
+                  </div>
+                  <div className="text-[11px] text-slate-400 truncate">
+                    {ROLE_HEADER_LABELS[session.user.role]}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/10 hover:bg-red-500/20 hover:text-red-300 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition cursor-pointer shrink-0"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Odjava</span>
+                </button>
+              </div>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5 truncate">
-              {activeMeta.subtitle}
-            </p>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+        {/* Unified Responsive Sticky Top Header Bar (Single <h1>) */}
+        <header className="no-print sticky top-0 z-20 min-h-16 lg:min-h-[72px] py-2.5 lg:py-3 flex items-center justify-between gap-3 sm:gap-4 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3.5 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Otvori navigacijski izbornik"
+              aria-expanded={mobileNavOpen}
+              className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 transition cursor-pointer shrink-0"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <h1 className="text-sm sm:text-base font-semibold tracking-tight text-slate-900 truncate">
+                  {activeMeta.title}
+                </h1>
+                {TAX_RATE_BADGE_TABS.has(activeTab) && (
+                  <span className="hidden md:inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 whitespace-nowrap shrink-0">
+                    <ShieldCheck className="w-3 h-3 shrink-0" />
+                    Službene stope RH · Neoporezivo
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 truncate">
+                <span className="lg:hidden">{settings.name} · </span>
+                {activeMeta.subtitle}
+              </p>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Active Company Switcher (for Global Admin) or Static Badge */}
-            {isGlobalAdmin && allCompanies.length > 0 ? (
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-purple-50/60 px-2.5 py-1.5 text-xs shrink-0">
-                <Building2 className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                <span className="text-purple-900 font-medium whitespace-nowrap">
-                  Aktivna tvrtka:
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Active Company Switcher (for Global Admin on Desktop) */}
+            {isGlobalAdmin && allCompanies.length > 0 && (
+              <div className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50/70 px-2.5 py-1.5 text-xs shrink-0">
+                <Building2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                <span className="text-sky-900 font-medium whitespace-nowrap">
+                  Tvrtka:
                 </span>
                 <select
                   value={session.activeCompanyId}
                   onChange={(e) => handleSwitchCompany(Number(e.target.value))}
                   aria-label="Odabir aktivne tvrtke"
-                  className="bg-white rounded-lg border border-purple-200 px-2 py-0.5 text-xs font-semibold text-slate-900 max-w-[200px] xl:max-w-[240px] truncate focus:outline-none focus:border-purple-500 cursor-pointer"
+                  className="bg-white rounded-lg border border-sky-200 px-2 py-0.5 text-xs font-semibold text-slate-900 max-w-[200px] xl:max-w-[240px] truncate focus:outline-none focus:border-blue-500 cursor-pointer"
                 >
                   {allCompanies.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -815,67 +981,23 @@ export default function PutniNaloziApp({
                   ))}
                 </select>
               </div>
-            ) : (
-              <div
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 max-w-[220px] shrink-0"
-                title={`${settings.name} (OIB: ${settings.oib})`}
-              >
-                <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span className="truncate">{settings.name}</span>
-              </div>
             )}
-
-            {/* Logged-in User & Role Badge */}
-            <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs shrink-0">
-              <span className="font-semibold text-slate-800 truncate max-w-[130px]">
-                {session.user.full_name}
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap shrink-0 ${
-                  ROLE_HEADER_BADGE[session.user.role]
-                }`}
-              >
-                <UserCheck className="w-3 h-3 shrink-0" />
-                {ROLE_HEADER_LABELS[session.user.role]}
-              </span>
-            </div>
 
             {effectivePermissions.canManageTravelOrders && (
               <button
                 type="button"
                 onClick={openNewOrder}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-3 py-1.5 text-xs font-semibold shadow-xs transition cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs font-semibold shadow-xs shadow-blue-600/20 transition cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
-                <span>Novi putni nalog</span>
+                <span className="hidden sm:inline">Novi putni nalog</span>
+                <span className="sm:hidden">Novi</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Odjava iz sustava"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-700 text-slate-700 px-2.5 py-1.5 text-xs font-medium transition cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <LogOut className="w-3.5 h-3.5 shrink-0" />
-              <span>Odjava</span>
-            </button>
           </div>
         </header>
 
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 min-w-0">
-          {/* Mobile Tab Title Strip */}
-          <div className="lg:hidden flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h1 className="text-lg font-semibold tracking-tight text-slate-900">
-                {activeMeta.title}
-              </h1>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
-                Službene stope RH · Neoporezivo
-              </span>
-            </div>
-            <p className="text-xs text-slate-500">{activeMeta.subtitle}</p>
-          </div>
 
           {activeTab === "ORDERS" && (
             <>
@@ -1292,8 +1414,8 @@ export default function PutniNaloziApp({
                                       Vrijeme polaska/povratka
                                     </dt>
                                     <dd className="font-medium text-slate-900 text-right tabular-nums">
-                                      {formatDateHr(o.departure_at)} –{" "}
-                                      {formatDateHr(o.return_at)}
+                                      {formatDateTimeHr(o.departure_at)} –{" "}
+                                      {formatDateTimeHr(o.return_at)}
                                     </dd>
                                   </div>
                                   <div className="flex items-start justify-between gap-3">
@@ -1408,6 +1530,20 @@ export default function PutniNaloziApp({
             />
           )}
 
+          {activeTab === "CROLIBERTAS" &&
+            effectivePermissions.canManageCrolibertas && (
+              <CrolibertasTab
+                data={crolibertasData}
+                vehicles={vehicles}
+                orders={orders}
+                canManageCrolibertas={effectivePermissions.canManageCrolibertas}
+                canManageTravelOrders={
+                  effectivePermissions.canManageTravelOrders
+                }
+                onRefresh={refreshAll}
+              />
+            )}
+
           {activeTab === "FOREIGN" && (
             <ForeignTravelTab
               companyName={settings.name}
@@ -1441,6 +1577,12 @@ export default function PutniNaloziApp({
                 settings={settings}
                 employees={employees}
                 vehicles={vehicles}
+                crolibertasData={crolibertasData}
+                onOpenCrolibertas={
+                  effectivePermissions.canManageCrolibertas
+                    ? () => switchTab("CROLIBERTAS")
+                    : undefined
+                }
                 onRefresh={refreshAll}
               />
             )}
@@ -1475,11 +1617,17 @@ export default function PutniNaloziApp({
           settings={settings}
           employees={employees}
           vehicles={vehicles}
+          crolibertasData={crolibertasData}
           canApprove={effectivePermissions.canApproveTravelOrders}
           onClose={() => setModalOpen(false)}
           onSaved={() => {
             setModalOpen(false);
             refreshAll();
+            showToast(
+              editingOrder
+                ? `Putni nalog ${editingOrder.order_number} je ažuriran.`
+                : "Novi putni nalog je uspješno spremljen."
+            );
           }}
         />
       )}
@@ -1490,6 +1638,101 @@ export default function PutniNaloziApp({
           settings={settings}
           onClose={() => setPrintingOrder(null)}
         />
+      )}
+
+      {/* Accessible Delete Confirmation Modal */}
+      {pendingDeleteOrder && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-delete-title"
+          onClick={() => {
+            if (!deletingOrder) setPendingDeleteOrder(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h2
+                  id="confirm-delete-title"
+                  className="text-sm font-semibold text-slate-900"
+                >
+                  Brisanje putnog naloga
+                </h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Jeste li sigurni da želite trajno obrisati putni nalog{" "}
+                  <span className="font-mono font-semibold text-slate-900">
+                    {pendingDeleteOrder.orderNumber}
+                  </span>
+                  ? Ova radnja se ne može poništiti.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingOrder}
+                onClick={() => setPendingDeleteOrder(null)}
+                className="rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-700 transition cursor-pointer disabled:opacity-50"
+              >
+                Odustani
+              </button>
+              <button
+                type="button"
+                disabled={deletingOrder}
+                onClick={confirmDeleteOrder}
+                className="rounded-xl bg-red-600 hover:bg-red-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition cursor-pointer disabled:opacity-60"
+              >
+                {deletingOrder ? "Brisanje..." : "Obriši nalog"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="no-print fixed bottom-5 right-5 z-50 max-w-sm"
+        >
+          <div
+            className={`flex items-center gap-2.5 rounded-2xl border px-4 py-3 text-xs font-medium shadow-lg backdrop-blur-md ${
+              toast.type === "error"
+                ? "bg-red-50/95 border-red-200 text-red-800"
+                : toast.type === "info"
+                ? "bg-slate-900/95 border-slate-700 text-slate-100"
+                : "bg-emerald-50/95 border-emerald-200 text-emerald-900"
+            }`}
+          >
+            {toast.type === "error" ? (
+              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+            ) : (
+              <CheckCircle2
+                className={`w-4 h-4 shrink-0 ${
+                  toast.type === "info" ? "text-sky-400" : "text-emerald-600"
+                }`}
+              />
+            )}
+            <span className="leading-snug">{toast.message}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="Zatvori obavijest"
+              className="ml-1 p-0.5 rounded-md opacity-70 hover:opacity-100 transition cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

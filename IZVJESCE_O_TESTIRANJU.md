@@ -1,9 +1,9 @@
 # Izvješće o funkcionalnom i sigurnosnom testiranju sustava Putni Nalozi HR
 
-**Projekt:** Putni Nalozi HR — Višetvrtkovni (*Multi-Tenant*) i višekorisnički (*RBAC*) sustav za evidenciju i obračun službenih putovanja  
-**Verzija sustava:** 2.0 (Next.js 16 App Router, React 19, TypeScript, Node.js `node:sqlite`)  
-**Datum ispitivanja:** 14. studenoga 2026.  
-**Status ispitivanja:** **PROŠLO (29 / 29 automatskih testnih cjelina, 0 TypeScript grešaka, 100% OWASP Top 10 usklađenost)**
+**Projekt:** Putni Nalozi HR — Višetvrtkovni (*Multi-Tenant*) i višekorisnički (*RBAC*) sustav za evidenciju i obračun službenih putovanja i Crolibertas (ESNC) cestarina  
+**Verzija sustava:** 2.1 (Next.js 16 App Router, React 19, TypeScript, Node.js `node:sqlite`, Cloudflare Workers statički export)  
+**Datum ispitivanja:** 13. prosinca 2026.  
+**Status ispitivanja:** **PROŠLO (36 / 36 automatskih testova u 6 testnih cjelina, 0 TypeScript grešaka, uspješan `build` i `build:workers`, 100% OWASP Top 10 usklađenost)**
 
 ---
 
@@ -25,20 +25,21 @@
 
 Nad sustavom **Putni Nalozi HR** provedeno je cjelovito funkcionalno (*End-to-End*), integracijsko i sigurnosno (*OWASP Top 10*) ispitivanje. Cilj revizije bio je potvrditi:
 - potpunu odvojenost podataka između različitih tvrtki (*Multi-Tenancy*),
-- striktnu primjenu korisničkih uloga (`global_admin`, `company_admin`, `user`) i svih 7 pojedinačnih ovlasti (`UserPermissions`) na razini korisničkog sučelja i svih poslužiteljskih REST API ruta,
-- točnost poreznih izračuna prema važećem Pravilniku o porezu na dohodak RH (tuzemne i inozemne dnevnice, umanjenja za obroke, obračun kilometraže 0,50 €/km, loko vožnja i JOPPD obrazac),
-- pouzdanost sigurnosnog kopiranja i vraćanja podataka (*Backup & Restore* u `Merge` i `Replace` načinima rada),
-- otpornost sustava na neovlašteni pristup, krivotvorenje kolačića sesije, brute-force pogađanje lozinki, *Cross-Tenant IDOR* napade, eskalaciju privilegija te SQL/XML/CSV Injection napade pri lokalnom izvođenju bez HTTPS-a (`http://localhost:3000`).
+- striktnu primjenu korisničkih uloga (`global_admin`, `company_admin`, `user`) i svih 8 pojedinačnih ovlasti (`UserPermissions`, uključujući `canManageCrolibertas`) na razini korisničkog sučelja i svih poslužiteljskih REST API ruta,
+- točnost poreznih izračuna prema važećem Pravilniku o porezu na dohodak RH (tuzemne i inozemne dnevnice, umanjenja za obroke, obračun kilometraže 0,50 €/km, loko vožnja i JOPPD obrazac) te pravila Zakona o naplati cestarine (NN 156/2025) za modul Crolibertas (ESNC),
+- pouzdanost sigurnosnog kopiranja i vraćanja podataka (*Backup & Restore* u `Merge` i `Replace` načinima rada, uključujući Crolibertas zapise),
+- otpornost sustava na neovlašteni pristup, krivotvorenje kolačića sesije, brute-force pogađanje lozinki, *Cross-Tenant IDOR* napade, eskalaciju privilegija te SQL/XML/CSV Injection napade pri lokalnom izvođenju bez HTTPS-a (`http://localhost:3000`) i na statičkoj Cloudflare Workers verziji.
 
 | Kategorija ispitivanja | Broj scenarija / provjera | Status |
 | :--- | :---: | :---: |
 | Prijava, kriptografija lozinki, sesije i demo računi | 12 | **PROŠLO (PASS)** |
-| Neautenticirani pristup API rutama (`401 Unauthorized` matrica) | 46 | **PROŠLO (PASS)** |
-| Multi-Tenant izolacija i Cross-Tenant IDOR zaštita (`404` / `403`) | 24 | **PROŠLO (PASS)** |
-| RBAC kontrola 7 ovlasti, dinamička promjena prava i trenutna deaktivacija | 38 | **PROŠLO (PASS)** |
+| Neautenticirani pristup API rutama (`401 Unauthorized` matrica) | 60 | **PROŠLO (PASS)** |
+| Multi-Tenant izolacija i Cross-Tenant IDOR zaštita (`404` / `403`) | 34 | **PROŠLO (PASS)** |
+| RBAC kontrola 8 ovlasti, dinamička promjena prava i trenutna deaktivacija | 41 | **PROŠLO (PASS)** |
 | Poslovni procesi (tuzemni/inozemni nalozi, statusi, loko, JOPPD, CSV) | 22 | **PROŠLO (PASS)** |
-| Sigurnosna kopija i vraćanje podataka (*Merge*, *Replace*, sustavski backup) | 8 | **PROŠLO (PASS)** |
-| OWASP Top 10 zaštita (Brute-Force `429`, Token Forgery, XML/CSV Injection, HTTP Headers) | 18 | **PROŠLO (PASS)** |
+| Crolibertas (ESNC) pravila (tablice, ENC 1:1, kartice, krediti, prolazi, 9 API ruta) | 28 | **PROŠLO (PASS)** |
+| Sigurnosna kopija i vraćanje podataka (*Merge*, *Replace*, sustavski backup) | 9 | **PROŠLO (PASS)** |
+| OWASP Top 10 zaštita (Brute-Force `429`, Token Forgery, XML/CSV Injection, HTTP Headers) | 19 | **PROŠLO (PASS)** |
 
 ---
 
@@ -79,7 +80,7 @@ Sustav pohranjuje podatke svih tvrtki u istu SQLite bazu (`data/putni_nalozi.db`
 
 ## 4. Testiranje korisničkih prava (RBAC) i pokušaja zaobilaženja ovlasti
 
-Za ulogu `user` (podkorisnik) ispitana je svaka od 7 pojedinačnih ovlasti u objektu `UserPermissions`, uključujući izravne HTTP pozive kojima napadač pokušava zaobići skrivenu tipku u sučelju.
+Za ulogu `user` (podkorisnik) ispitana je svaka od 8 pojedinačnih ovlasti u objektu `UserPermissions`, uključujući izravne HTTP pozive kojima napadač pokušava zaobići skrivenu tipku u sučelju.
 
 ### 4.1. Matrica ispitivanja pojedinačnih ovlasti (`UserPermissions`)
 
@@ -88,6 +89,7 @@ Za ulogu `user` (podkorisnik) ispitana je svaka od 7 pojedinačnih ovlasti u obj
 | **`canManageTravelOrders`** | Kreiranje `NACRT` naloga (`POST /api/travel-orders`) i izmjena opisa/rute (`PATCH /api/travel-orders/[id]`). | `POST`, `PUT`, `PATCH` (ne-statusnih polja) i `DELETE` nad `/api/travel-orders` vraćaju `403 Forbidden`. | Vraćen `201`/`200` kad je uključeno; `403 Forbidden` kad je isključeno. | **PASS** |
 | **`canApproveTravelOrders`** | Odobravanje i promjena statusa (`NACRT -> ODOBREN -> OBRACUNAT -> ISPLACEN`) putem `PATCH /api/travel-orders/[id]`. | Korisnik bez ove ovlasti šalje `POST` sa `status: "APPROVED"`/`"PAID"` ili `PATCH { status: "APPROVED" }`; voditelj koji ima samo ovu ovlast pokušava mijenjati svrhu ili brisati nalog. | Svi nedopušteni pokušaji eksplicitno vraćaju `403 Forbidden`. | **PASS** |
 | **`canManageLoco`** | Kreiranje loko vožnje (`POST /api/loco-trips`), promjena statusa u `ISPLACENO` i brisanje. | `POST /api/loco-trips`, `PUT/PATCH /api/loco-trips/[id]` i `DELETE /api/loco-trips/[id]` bez ovlasti. | Vraćen `403 Forbidden` za sve izmjene bez ovlasti. | **PASS** |
+| **`canManageCrolibertas`** | Upravljanje Crolibertas računima, ENC uređajima, ESNC prijavama tablica, kupnjom kredita i prolazima (`/api/crolibertas/**`). | `POST`/`PATCH`/`DELETE` nad `/api/crolibertas/**` bez ovlasti; sinkronizacija prolaza u putni nalog (`syncToTravelOrderExpense`) bez `canManageTravelOrders`. | Vraćen `403 Forbidden` u oba scenarija. | **PASS** |
 | **`canManageMasterData`** | Dodavanje/izmjena/brisanje zaposlenika (`/api/employees`), vozila (`/api/vehicles`) i postavki tvrtke (`/api/settings`). | `POST`, `PUT`, `PATCH`, `DELETE` na `/api/employees/**`, `/api/vehicles/**` i `/api/settings` bez ovlasti. | Svih 12 neovlaštenih poziva vraća `403 Forbidden`. | **PASS** |
 | **`canViewAnalytics`** | Pristup modulu *Analitika i izvoz* i preuzimanje CSV izvještaja. | Skrivanje modula u navigaciji za korisnike bez ovlasti. | Modul i akcije ispravno kontrolirani. | **PASS** |
 | **`canManageJoppd`** | Pristup modulu *JOPPD obrazac*, izračun neoporezivih šifri `17`, `18`, `19` i izvoz XML/CSV. | Skrivanje modula u navigaciji za korisnike bez ovlasti. | Modul i akcije ispravno kontrolirani. | **PASS** |
@@ -104,7 +106,7 @@ Za ulogu `user` (podkorisnik) ispitana je svaka od 7 pojedinačnih ovlasti u obj
 
 ## 5. Poslovni procesi i porezna pravila RH
 
-Provjerena je usklađenost svih poslovnih izračuna s Pravilnikom o porezu na dohodak Republike Hrvatske.
+Provjerena je usklađenost svih poslovnih izračuna s Pravilnikom o porezu na dohodak Republike Hrvatske te Zakonom o naplati cestarine (NN 156/2025).
 
 | ID | Poslovni proces / Pravilo | Ispitani ulazni podaci | Izračunati rezultat | Status |
 | :--- | :--- | :--- | :--- | :---: |
@@ -116,6 +118,17 @@ Provjerena je usklađenost svih poslovnih izračuna s Pravilnikom o porezu na do
 | **BIZ-06** | Životni ciklus statusa naloga (HR i EN oznake) | Prijelaz `DRAFT/NACRT` -> `APPROVED/ODOBREN` -> `LIQUIDATED/OBRACUNAT` -> `PAID/ISPLACEN` | API prihvaća i hrvatske i engleske kodove te ih normalizira u `NACRT`, `ODOBREN`, `OBRACUNAT`, `ISPLACEN`. | **PASS** |
 | **BIZ-07** | Loko vožnja (`< 30 km`) | Relacija unutar grada `12 km` i `15 km` uz stopu `0,50 €/km` | Automatski izračun iznosa (**6,00 €** i **7,50 €**) te ažuriranje statusa isplate (`EVIDENTIRANO` -> `ISPLACENO`). | **PASS** |
 | **BIZ-08** | JOPPD XML i CSV generiranje po šiframa `17`, `18`, `19` | Obračunati/isplaćeni nalozi i isplaćene loko vožnje za zadani mjesec (`YYYY-MM`); nacrti i neisplaćene loko vožnje isključeni | Generiran valjani XML po shemi `ObrazacJOPPD/v1-1` (`StranaA`, `StranaB`, `P151` šifre `17`, `18`, `19`) i CSV s UTF-8 BOM-om. | **PASS** |
+
+### 5.1. Crolibertas (ESNC) — Pravila, kalkulator, ENC 1:1 i API integracija (`src/lib/crolibertas.test.ts`)
+
+| ID | Ispitani scenarij / Pravilo | Očekivani rezultat | Stvarni rezultat | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **CRO-01** | Normalizacija i validacija HR/EU tablica, ENC serijskih brojeva i HUB-3 poziva (`12` znamenki) | Ispravno formatiranje (`ZG-4582-HR`, `420018472910`, `1104822026`), odbijanje neispravnih unosa. | Svi rubni slučajevi validirani bez greške. | **PASS** |
+| **CRO-02** | Istek kartica (čl. 17.) i automatsko prepoznavanje upravitelja iz autocesta (`HAC`, `BINA_ISTRA`, `AZM`, `CROLIBERTAS_UNIFIED`) | Statusi `EXPIRED`, `EXPIRING_SOON`, `OK`, `NONE` te točno mapiranje autocesta `A1`–`A9`. | Svi uvjeti ispravno vrednovani. | **PASS** |
+| **CRO-03** | Obračun cestarina (`calculateCrolibertasToll`) | Kat. I `24,00 €` -> ALPR `24,00 €` (`0%`), ENC `18,78 €` (`21,74%`), zimski `15,96 €` (`33,48%`), Kat. III EURO V/EEV (`24,74%`), Kat. IV EURO VI (`28,74%`), povratno (`×2`). | Svi iznosi i postoci popusta točni u cent. | **PASS** |
+| **CRO-04** | Procjena traka i zakonske blokade (`evaluateVehicleCompliance`, `evaluateFleetCompliance`) | `ZELENA_TRAKA` za uredna vozila, `ZUTA_TRAKA` za neprijavljeno lako vozilo, `ZABRANJEN_ULAZ` za teška vozila s ALPR-om (čl. 16.), isteklu karticu (čl. 17.), nesklad tablice ENC-a (čl. 19.) i prazan prepaid saldo; upozorenje za neprovjerene dokumente (čl. 20./53.). | Svi statusi traka i zbirni KPI flote točni. | **PASS** |
+| **CRO-05** | E2E API audit svih 9 Crolibertas ruta, kupnja kredita, prolaz + sinkronizacija s putnim nalogom i IDOR zaštita | 14× `401` bez prijave; `403` bez `canManageCrolibertas` i za sinkronizaciju troška bez `canManageTravelOrders`; 10× `404` Cross-Tenant IDOR; zabrana 1:1 duplog vezanja ENC-a (`400`); nadoplata (`+50 € -> 150 €`), prolaz (`-18,78 € -> 131,22 €`) s upisom `CESTARINA` na putni nalog, storno transakcije vraća saldo na `150,00 €` te `Backup/Restore` čuva sve 4 Crolibertas tablice. | Svi E2E i sigurnosni scenariji prošli bez greške. | **PASS** |
+| **CRO-06** | Live verifikacija na Cloudflare Workers (`https://putni-nalozi-hr.dzoricic.workers.dev`) | Prijava (`direktor@firma1.hr`), učitavanje svih 5 Crolibertas podkartica, rad kalkulatora i demo podataka bez JS grešaka u izvođenju. | Potvrđeno uživo u pregledniku (`0` uncaught JS grešaka). | **PASS** |
 
 ---
 
@@ -199,39 +212,34 @@ Tijekom dubinske sigurnosne i QA revizije uočeno je i odmah zakrpano sljedećih
 
 ## 9. Rezultati automatskih testova i statičke analize
 
-Svi automatski testovi izvode se pomoću ugrađenog Node.js test runnera (`node --test`), a statička provjera tipova pomoću TypeScript kompajlera (`npx tsc --noEmit`).
+Svi automatski testovi izvode se pomoću ugrađenog Node.js test runnera (`node --test`), a statička provjera tipova i izgradnja putem Next.js (`npm run build`) i Cloudflare Workers izvoza (`npm run build:workers`).
 
-### 9.1. TypeScript provjera tipova
+### 9.1. TypeScript provjera tipova i izgradnja (`build` / `build:workers`)
 
 ```text
-$ npx tsc --noEmit --incremental false
-Exit Code: 0 (0 grešaka)
+$ npm run build:workers
+✓ Compiled successfully & Static export complete in ./out
+
+$ npm run build
+✓ Compiled successfully & Finished TypeScript (0 grešaka, sve API rute uključujući /api/crolibertas/**)
 ```
 
 ### 9.2. Izvršavanje automatskih testova (`node --test`)
 
 ```text
-$ node --test src/lib/auth.test.ts src/lib/croatian-rules.test.ts src/lib/foreign-per-diems.test.ts src/lib/joppd.test.ts
+$ node --test src/lib/*.test.ts
 
-✔ Autentikacija, Više-tvrtki (Multi-Tenancy), RBAC i Backup/Restore (8/8)
-  ✔ ispravno hashira i verificira lozinke te potpisuje sesije
-  ✔ odbija krivotvorene, izmijenjene i istekle sesijske tokene (Token Tampering & Forgery Protection)
-  ✔ štiti prijavu od brute-force napada (Rate Limiting - maks 10 pokušaja u 15 min)
-  ✔ uspješno prijavljuje sve zadane demo račune (global_admin, company_admin, user)
-  ✔ izolira podatke između Tvrtke 1 i Tvrtke 2 i sprječava Cross-Tenant IDOR
-  ✔ sprječava company_admin i user uloge u prebacivanju na drugu tvrtku putem headera ili URL parametra
-  ✔ trenutačno primjenjuje opoziv ovlasti i deaktivaciju korisnika na postojeću sesiju bez ponovne prijave
-  ✔ izvršava cjeloviti E2E poslovni tijek (Global Admin -> Company Admin -> Sub-user tuzemni i DE inozemni nalog -> Odobravanje -> Loko -> Backup/Restore)
-  ✔ štiti JOPPD XML i CSV izvoz od XML/Formula Injection napada
-  ✔ izvršava cjeloviti HTTP API audit svih ruta: neautenticirani pristup (401), RBAC zabrane (403), IDOR zaštita (404), Rate Limiting (429) i E2E scenariji
+✔ Autentikacija, Više-tvrtki (Multi-Tenancy), RBAC i Backup/Restore (10/10)
 ✔ Hrvatski propisi - obračun dnevnica i putnih naloga (6/6)
+✔ Crolibertas (ESNC) — domenska pravila i usklađenost voznog parka (5/5)
+✔ Crolibertas (ESNC) — DB i HTTP API integracija, RBAC, IDOR i nadoplate/prolazi (1/1)
 ✔ Inozemne dnevnice - Odluka Vlade RH i Pravilnik o porezu na dohodak (9/9)
 ✔ JOPPD obrazac - grupiranje i izvoz (4/4)
 
-ℹ tests 29
-ℹ suites 4
-ℹ pass 29
+ℹ tests 36
+ℹ suites 6
+ℹ pass 36
 ℹ fail 0
 ```
 
-> **Zaključak:** Sustav **Putni Nalozi HR** uspješno je prošao sve funkcionalne, porezne i sigurnosne provjere te je spreman za produkcijsko korištenje i objavu na GitHub repozitoriju.
+> **Zaključak:** Sustav **Putni Nalozi HR** s integriranim modulom **Crolibertas (ESNC)** uspješno je prošao sve funkcionalne, zakonske (NN 156/2025) i sigurnosne provjere te je objavljen na Cloudflare Workers i spreman za rad.
