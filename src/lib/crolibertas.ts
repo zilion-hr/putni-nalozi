@@ -649,7 +649,7 @@ export function evaluateVehicleCompliance(
       code: "UNENROLLED_VEHICLE",
       message: heavy
         ? "Teško vozilo nije uključeno u Crolibertas (ESNC) sustav — vožnja autocestom je zabranjena bez ENC-a."
-        : "Vozilo nije prijavljeno u Crolibertas (ESNC) sustav. Prije prolaska uključite tablicu ili ENC kako biste izbjegli žutu traku i penal od 120 €.",
+        : "Vozilo nije prijavljeno u Crolibertas (ESNC) sustav. Prije prolaska prijavite registracijsku tablicu ili povežite ENC uređaj kako biste izbjegli žutu traku i penal od 120 €.",
       actionHint: "ENROLL",
     });
 
