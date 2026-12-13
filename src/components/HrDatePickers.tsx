@@ -953,6 +953,11 @@ export function HrMonthInput({
         placeholder={placeholder}
         disabled={disabled}
         aria-label={ariaLabel}
+        onClick={() => {
+          if (!disabled && !open) {
+            openPopover();
+          }
+        }}
         onFocus={() => {
           setIsEditing(true);
           setDraft(formattedValue);
