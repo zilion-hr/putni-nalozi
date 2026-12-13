@@ -18,6 +18,7 @@ import {
   Navigation,
   Plus,
   Printer,
+  Radio,
   Route,
   Search,
   Shield,
@@ -27,6 +28,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { evaluateFleetCompliance } from "@/lib/crolibertas";
 import {
   formatDateHr,
   formatEur,
@@ -34,12 +36,13 @@ import {
   round2,
   TRANSPORT_TYPE_LABELS,
 } from "@/lib/croatian-rules";
-import { apiFetch } from "@/lib/demo-seed";
+import { apiFetch, INITIAL_DEMO_CROLIBERTAS_DATA } from "@/lib/demo-seed";
 import {
   ALL_PERMISSIONS,
   type AuthSession,
   type Company,
   type CompanySettings,
+  type CrolibertasDataBundle,
   type Employee,
   type LocoTrip,
   type OrderStatus,
@@ -51,6 +54,7 @@ import {
 import AnalyticsTab from "./AnalyticsTab";
 import BackupRestoreTab from "./BackupRestoreTab";
 import CroatiaRouteMap from "./CroatiaRouteMap";
+import CrolibertasTab from "./CrolibertasTab";
 import ForeignTravelTab from "./ForeignTravelTab";
 import JoppdTab from "./JoppdTab";
 import LocoTab from "./LocoTab";
@@ -64,6 +68,7 @@ type ActiveTab =
   | "ORDERS"
   | "FOREIGN"
   | "LOCO"
+  | "CROLIBERTAS"
   | "JOPPD"
   | "ANALYTICS"
   | "MASTER"
@@ -105,6 +110,11 @@ const TAB_META: Record<ActiveTab, { title: string; subtitle: string }> = {
     title: "Loko vožnja",
     subtitle:
       "Evidencija gradskih i lokalnih vožnji te obračun naknade po kilometru",
+  },
+  CROLIBERTAS: {
+    title: "Crolibertas (ESNC)",
+    subtitle:
+      "Novi hrvatski sustav elektroničke naplate cestarine — ENC, tablice, kredit i prolazi",
   },
   JOPPD: {
     title: "JOPPD obrazac",
@@ -198,6 +208,8 @@ export default function PutniNaloziApp({
   const [vehicles, setVehicles] = useState<Vehicle[]>(initialVehicles);
   const [orders, setOrders] = useState<TravelOrder[]>(initialOrders);
   const [locoTrips, setLocoTrips] = useState<LocoTrip[]>(initialLocoTrips);
+  const [crolibertasData, setCrolibertasData] =
+    useState<CrolibertasDataBundle>(INITIAL_DEMO_CROLIBERTAS_DATA);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -230,12 +242,13 @@ export default function PutniNaloziApp({
     session?.user.role === "company_admin";
 
   const refreshAll = useCallback(async () => {
-    const [sRes, eRes, vRes, oRes, lRes, meRes] = await Promise.all([
+    const [sRes, eRes, vRes, oRes, lRes, crolibRes, meRes] = await Promise.all([
       apiFetch("/api/settings"),
       apiFetch("/api/employees"),
       apiFetch("/api/vehicles"),
       apiFetch("/api/travel-orders"),
       apiFetch("/api/loco-trips"),
+      apiFetch("/api/crolibertas"),
       apiFetch("/api/auth/me"),
     ]);
     if (sRes.ok) setSettings(await sRes.json());
@@ -243,6 +256,7 @@ export default function PutniNaloziApp({
     if (vRes.ok) setVehicles(await vRes.json());
     if (oRes.ok) setOrders(await oRes.json());
     if (lRes.ok) setLocoTrips(await lRes.json());
+    if (crolibRes.ok) setCrolibertasData(await crolibRes.json());
     if (meRes.ok) {
       const meData = (await meRes.json()) as AuthSession;
       setSession(meData);
@@ -367,6 +381,11 @@ export default function PutniNaloziApp({
     }
   };
 
+  const crolibertasSummary = useMemo(
+    () => evaluateFleetCompliance(vehicles, crolibertasData),
+    [vehicles, crolibertasData]
+  );
+
   const navGroups: NavGroupConfig[] = useMemo(() => {
     const groups: NavGroupConfig[] = [];
 
@@ -389,6 +408,17 @@ export default function PutniNaloziApp({
         label: "Loko vožnja",
         icon: Navigation,
         badge: locoTrips.length,
+      });
+    }
+    if (effectivePermissions.canManageCrolibertas) {
+      evidencijaItems.push({
+        id: "CROLIBERTAS",
+        label: "Crolibertas (ESNC)",
+        icon: Radio,
+        badge:
+          crolibertasSummary.errorCount > 0
+            ? crolibertasSummary.errorCount
+            : crolibertasData.enrollments.length,
       });
     }
     groups.push({
@@ -454,6 +484,8 @@ export default function PutniNaloziApp({
   }, [
     orders.length,
     locoTrips.length,
+    crolibertasSummary.errorCount,
+    crolibertasData.enrollments.length,
     effectivePermissions,
     canAccessAdminTab,
     session?.user.role,
@@ -1408,6 +1440,20 @@ export default function PutniNaloziApp({
             />
           )}
 
+          {activeTab === "CROLIBERTAS" &&
+            effectivePermissions.canManageCrolibertas && (
+              <CrolibertasTab
+                data={crolibertasData}
+                vehicles={vehicles}
+                orders={orders}
+                canManageCrolibertas={effectivePermissions.canManageCrolibertas}
+                canManageTravelOrders={
+                  effectivePermissions.canManageTravelOrders
+                }
+                onRefresh={refreshAll}
+              />
+            )}
+
           {activeTab === "FOREIGN" && (
             <ForeignTravelTab
               companyName={settings.name}
@@ -1441,6 +1487,12 @@ export default function PutniNaloziApp({
                 settings={settings}
                 employees={employees}
                 vehicles={vehicles}
+                crolibertasData={crolibertasData}
+                onOpenCrolibertas={
+                  effectivePermissions.canManageCrolibertas
+                    ? () => switchTab("CROLIBERTAS")
+                    : undefined
+                }
                 onRefresh={refreshAll}
               />
             )}
@@ -1475,6 +1527,7 @@ export default function PutniNaloziApp({
           settings={settings}
           employees={employees}
           vehicles={vehicles}
+          crolibertasData={crolibertasData}
           canApprove={effectivePermissions.canApproveTravelOrders}
           onClose={() => setModalOpen(false)}
           onSaved={() => {

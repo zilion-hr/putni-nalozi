@@ -23,6 +23,7 @@ export interface UserPermissions {
   canManageTravelOrders: boolean;
   canApproveTravelOrders: boolean;
   canManageLoco: boolean;
+  canManageCrolibertas: boolean;
   canManageMasterData: boolean;
   canViewAnalytics: boolean;
   canManageJoppd: boolean;
@@ -33,6 +34,7 @@ export const ALL_PERMISSIONS: UserPermissions = {
   canManageTravelOrders: true,
   canApproveTravelOrders: true,
   canManageLoco: true,
+  canManageCrolibertas: true,
   canManageMasterData: true,
   canViewAnalytics: true,
   canManageJoppd: true,
@@ -43,6 +45,7 @@ export const DEFAULT_USER_PERMISSIONS: UserPermissions = {
   canManageTravelOrders: true,
   canApproveTravelOrders: false,
   canManageLoco: true,
+  canManageCrolibertas: true,
   canManageMasterData: false,
   canViewAnalytics: true,
   canManageJoppd: false,
@@ -214,6 +217,10 @@ export interface CompanyBackupData {
   travelOrders: TravelOrder[];
   locoTrips: LocoTrip[];
   users?: Array<Omit<User, "id"> & { id?: number }>;
+  crolibertasAccounts?: CrolibertasAccount[];
+  crolibertasEncDevices?: CrolibertasEncDevice[];
+  crolibertasEnrollments?: CrolibertasEnrollment[];
+  crolibertasTransactions?: CrolibertasTransaction[];
 }
 
 export interface BackupPayload {
@@ -254,4 +261,211 @@ export interface TravelOrderCalculation {
   totalAmountEur: number;
   balanceDueEur: number;
   warnings: LegalWarning[];
+}
+
+// --- Crolibertas (ESNC - Zakon o naplati cestarine, NN 156/2025) ---
+
+export type CrolibertasOperator =
+  | "CROLIBERTAS_UNIFIED"
+  | "HAC"
+  | "BINA_ISTRA"
+  | "AZM"
+  | "EETS";
+
+export type CrolibertasPaymentModel =
+  | "PREPAID"
+  | "POSTPAID_CARD"
+  | "POSTPAID_INVOICE"
+  | "EETS";
+
+export type CrolibertasAccountStatus =
+  | "AKTIVAN"
+  | "BLOKIRAN"
+  | "ISTEKLA_KARTICA"
+  | "NEAKTIVAN";
+
+export type CrolibertasVehicleCategory = "IA" | "I" | "II" | "III" | "IV";
+
+export type CrolibertasEmissionClass =
+  | "EURO_0_IV"
+  | "EURO_V_EEV"
+  | "EURO_VI"
+  | "EV_ZERO";
+
+export type CrolibertasBillingMode = "ENC" | "ALPR";
+
+export type CrolibertasDeviceType =
+  | "HAC_ENC"
+  | "CROLIBERTAS_OBU"
+  | "BINA_ISTRA_ENC"
+  | "AZM_ENC"
+  | "EETS_OBU";
+
+export type CrolibertasDeviceStatus =
+  | "AKTIVAN"
+  | "SLOBODAN"
+  | "NEISPRAVAN"
+  | "IZGUBLJEN"
+  | "ODJAVLJEN";
+
+export type CrolibertasEnrollmentStatus =
+  | "UKLJUCENO"
+  | "CEKA_POTVRDU"
+  | "ISTEKLO_PLACANJE"
+  | "ODJAVLJENO";
+
+export type CrolibertasTxType =
+  | "NADOPLATA"
+  | "PROLAZ"
+  | "PENAL"
+  | "KOREKCIJA";
+
+export type CrolibertasDetectionMethod =
+  | "ENC_DSRC"
+  | "ALPR_KAMERA"
+  | "ALPR_FALLBACK"
+  | "KUPNJA_KREDITA"
+  | "NADZOR";
+
+export type CrolibertasPaymentChannel =
+  | "KARTICA"
+  | "VIRMAN_IBAN"
+  | "BON_SMS"
+  | "KEKS_AIRCASH"
+  | "GOTOVINA_URED"
+  | "AUTO_NADOPLATA"
+  | "PREPAID"
+  | "POSTPAID"
+  | "";
+
+export type CrolibertasLaneStatus =
+  | "ZELENA_TRAKA"
+  | "ZUTA_TRAKA"
+  | "ZABRANJEN_ULAZ";
+
+export interface CrolibertasAccount {
+  id: number;
+  company_id?: number;
+  name: string;
+  account_number: string;
+  operator: CrolibertasOperator;
+  payment_model: CrolibertasPaymentModel;
+  balance_eur: number;
+  low_balance_threshold_eur: number;
+  card_brand: string;
+  card_last4: string;
+  card_expiry: string;
+  discount_pct: number;
+  auto_topup_enabled: number;
+  auto_topup_amount_eur: number;
+  status: CrolibertasAccountStatus;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CrolibertasEncDevice {
+  id: number;
+  company_id?: number;
+  serial_number: string;
+  barcode: string;
+  device_type: CrolibertasDeviceType;
+  vehicle_category: CrolibertasVehicleCategory;
+  emission_class: CrolibertasEmissionClass;
+  account_id: number | null;
+  account_name?: string | null;
+  vehicle_id: number | null;
+  vehicle_make_model?: string | null;
+  vehicle_license_plate?: string | null;
+  bound_license_plate: string;
+  plate_country: string;
+  windshield_mounted: number;
+  esnc_migrated: number;
+  status: CrolibertasDeviceStatus;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CrolibertasEnrollment {
+  id: number;
+  company_id?: number;
+  vehicle_id: number | null;
+  vehicle_make_model?: string | null;
+  vehicle_license_plate?: string | null;
+  license_plate: string;
+  plate_country: string;
+  vehicle_category: CrolibertasVehicleCategory;
+  emission_class: CrolibertasEmissionClass;
+  max_weight_kg: number;
+  billing_mode: CrolibertasBillingMode;
+  enc_device_id: number | null;
+  enc_serial_number?: string | null;
+  account_id: number | null;
+  account_name?: string | null;
+  esnc_status: CrolibertasEnrollmentStatus;
+  enrolled_at: string;
+  valid_until: string;
+  docs_verified: number;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CrolibertasTransaction {
+  id: number;
+  company_id?: number;
+  tx_type: CrolibertasTxType;
+  tx_date: string;
+  account_id: number | null;
+  account_name?: string | null;
+  enrollment_id: number | null;
+  enc_device_id: number | null;
+  enc_serial_number?: string | null;
+  vehicle_id: number | null;
+  vehicle_make_model?: string | null;
+  travel_order_id: number | null;
+  travel_order_number?: string | null;
+  license_plate: string;
+  operator: CrolibertasOperator;
+  highway: string;
+  entry_point: string;
+  exit_point: string;
+  distance_km: number;
+  vehicle_category: CrolibertasVehicleCategory;
+  detection_method: CrolibertasDetectionMethod;
+  payment_channel: CrolibertasPaymentChannel;
+  gross_amount_eur: number;
+  discount_pct: number;
+  amount_eur: number;
+  balance_after_eur: number | null;
+  reference_number: string;
+  description: string;
+  created_at: string;
+}
+
+export interface CrolibertasComplianceIssue {
+  severity: "error" | "warning" | "info";
+  code: string;
+  message: string;
+  actionHint?: string;
+}
+
+export interface CrolibertasVehicleCompliance {
+  key: string;
+  vehicle: Vehicle | null;
+  enrollment: CrolibertasEnrollment | null;
+  encDevice: CrolibertasEncDevice | null;
+  account: CrolibertasAccount | null;
+  licensePlate: string;
+  laneStatus: CrolibertasLaneStatus;
+  readyForEsnc: boolean;
+  issues: CrolibertasComplianceIssue[];
+}
+
+export interface CrolibertasDataBundle {
+  accounts: CrolibertasAccount[];
+  encDevices: CrolibertasEncDevice[];
+  enrollments: CrolibertasEnrollment[];
+  transactions: CrolibertasTransaction[];
 }

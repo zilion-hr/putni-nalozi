@@ -14,11 +14,18 @@ import {
   Info,
   MapPin,
   Plus,
+  Radio,
   Receipt,
   Trash2,
   Wallet,
   X,
 } from "lucide-react";
+import {
+  BILLING_MODE_LABELS,
+  calculateCrolibertasToll,
+  evaluateVehicleCompliance,
+  LANE_STATUS_LABELS,
+} from "@/lib/crolibertas";
 import {
   computeMultiStopRoute,
   CROATIAN_CITIES,
@@ -36,6 +43,7 @@ import { apiFetch } from "@/lib/demo-seed";
 import CroatiaRouteMap from "./CroatiaRouteMap";
 import type {
   CompanySettings,
+  CrolibertasDataBundle,
   Employee,
   ExpenseCategory,
   OrderStatus,
@@ -59,6 +67,7 @@ interface TravelOrderModalProps {
   settings: CompanySettings;
   employees: Employee[];
   vehicles: Vehicle[];
+  crolibertasData?: CrolibertasDataBundle;
   canApprove?: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -81,6 +90,7 @@ export default function TravelOrderModal({
   settings,
   employees,
   vehicles,
+  crolibertasData,
   canApprove = true,
   onClose,
   onSaved,
@@ -169,6 +179,37 @@ export default function TravelOrderModal({
   const [routeHint, setRouteHint] = useState<string>("");
   const [showMapPlanner, setShowMapPlanner] = useState(false);
 
+  const selectedCrolibertasCompliance = useMemo(() => {
+    if (!crolibertasData || !vehicleId) return null;
+    const vehicle = vehicles.find((v) => v.id === Number(vehicleId)) || null;
+    if (!vehicle) return null;
+    const enrollment =
+      crolibertasData.enrollments.find((e) => e.vehicle_id === vehicle.id) ||
+      null;
+    const encDevice =
+      (enrollment?.enc_device_id != null
+        ? crolibertasData.encDevices.find(
+            (d) => d.id === enrollment.enc_device_id
+          )
+        : undefined) ||
+      crolibertasData.encDevices.find((d) => d.vehicle_id === vehicle.id) ||
+      null;
+    const account =
+      (enrollment?.account_id != null
+        ? crolibertasData.accounts.find((a) => a.id === enrollment.account_id)
+        : undefined) ||
+      (encDevice?.account_id != null
+        ? crolibertasData.accounts.find((a) => a.id === encDevice.account_id)
+        : undefined) ||
+      null;
+    return evaluateVehicleCompliance({
+      vehicle,
+      enrollment,
+      encDevice,
+      account,
+    });
+  }, [crolibertasData, vehicles, vehicleId]);
+
   const handleApplyOptimalRoute = () => {
     if (!origin.trim() || !destination.trim()) {
       setRouteHint(
@@ -197,13 +238,31 @@ export default function TravelOrderModal({
     if (odometerStart > 0) {
       setOdometerEnd(odometerStart + tour.totalDistanceKm);
     }
-    const toll = round2(tour.totalTollEur);
+    let toll = round2(tour.totalTollEur);
+    let crolibNote = "";
+    if (toll > 0 && selectedCrolibertasCompliance?.enrollment) {
+      const enr = selectedCrolibertasCompliance.enrollment;
+      const acc = selectedCrolibertasCompliance.account;
+      const calc = calculateCrolibertasToll({
+        baseCat1TollEur: toll,
+        vehicleCategory: enr.vehicle_category,
+        billingMode: enr.billing_mode,
+        accountDiscountPct: acc?.discount_pct,
+        emissionClass: enr.emission_class,
+        roundTrip: false,
+      });
+      toll = calc.netTollEur;
+      crolibNote =
+        calc.effectiveDiscountPct > 0
+          ? ` (Crolibertas ${enr.billing_mode}, popust ${calc.effectiveDiscountPct}%)`
+          : ` (Crolibertas ${enr.billing_mode})`;
+    }
     if (toll > 0 && !expenses.some((e) => e.category === "CESTARINA")) {
       setExpenses((prev) => [
         ...prev,
         {
           category: "CESTARINA",
-          description: `Autocesta (${tour.highwaysUsed.join("/")}) ${tour.relationString}`,
+          description: `Autocesta (${tour.highwaysUsed.join("/")}) ${tour.relationString}${crolibNote}`,
           receipt_number: "",
           expense_date: departureAt.slice(0, 10) || todayStr,
           amount_eur: toll,
@@ -211,7 +270,7 @@ export default function TravelOrderModal({
       ]);
     }
     setRouteHint(
-      `Ruta (${tour.legs.length} etape: ${tour.relationString}): ukupno ${tour.totalDistanceKm} km (najdalja točka ${tour.maxDistanceFromOriginKm} km), procjena cestarine ${formatEur(toll)}.`
+      `Ruta (${tour.legs.length} etape: ${tour.relationString}): ukupno ${tour.totalDistanceKm} km (najdalja točka ${tour.maxDistanceFromOriginKm} km), procjena cestarine ${formatEur(toll)}${crolibNote}.`
     );
   };
 
@@ -820,6 +879,67 @@ export default function TravelOrderModal({
                         </select>
                       </div>
                     </div>
+
+                    {transportType !== "JAVNI_PRIJEVOZ" &&
+                      selectedCrolibertasCompliance && (
+                        <div
+                          className={`rounded-xl border px-3 py-2.5 text-xs flex flex-col gap-1 ${
+                            selectedCrolibertasCompliance.laneStatus ===
+                            "ZELENA_TRAKA"
+                              ? "bg-emerald-50/70 border-emerald-200 text-emerald-900"
+                              : selectedCrolibertasCompliance.laneStatus ===
+                                "ZUTA_TRAKA"
+                              ? "bg-amber-50/80 border-amber-200 text-amber-900"
+                              : "bg-red-50/80 border-red-200 text-red-900"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold flex items-center gap-1.5">
+                              <Radio className="w-3.5 h-3.5 shrink-0" />
+                              Crolibertas (ESNC):{" "}
+                              {
+                                LANE_STATUS_LABELS[
+                                  selectedCrolibertasCompliance.laneStatus
+                                ]
+                              }
+                            </span>
+                            {selectedCrolibertasCompliance.enrollment ? (
+                              <span className="text-[11px] font-mono">
+                                {
+                                  BILLING_MODE_LABELS[
+                                    selectedCrolibertasCompliance.enrollment
+                                      .billing_mode
+                                  ]
+                                }{" "}
+                                · Kat.{" "}
+                                {
+                                  selectedCrolibertasCompliance.enrollment
+                                    .vehicle_category
+                                }
+                                {selectedCrolibertasCompliance.encDevice
+                                  ? ` · ENC ${selectedCrolibertasCompliance.encDevice.serial_number}`
+                                  : ""}
+                                {selectedCrolibertasCompliance.account &&
+                                selectedCrolibertasCompliance.account
+                                  .discount_pct > 0 &&
+                                selectedCrolibertasCompliance.enrollment
+                                  .billing_mode === "ENC"
+                                  ? ` · Popust ${selectedCrolibertasCompliance.account.discount_pct}%`
+                                  : ""}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-medium">
+                                Vozilo nije uključeno u ESNC
+                              </span>
+                            )}
+                          </div>
+                          {selectedCrolibertasCompliance.issues.length > 0 && (
+                            <div className="text-[11px] leading-snug opacity-90">
+                              {selectedCrolibertasCompliance.issues[0].message}
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                     {transportType !== "JAVNI_PRIJEVOZ" ? (
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">

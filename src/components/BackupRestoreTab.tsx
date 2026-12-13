@@ -211,12 +211,24 @@ export default function BackupRestoreTab({
       }
 
       const s = data.summary || {};
+      const crolibTotal =
+        (s.crolibertasAccountsRestored ?? 0) +
+        (s.crolibertasEncDevicesRestored ?? 0) +
+        (s.crolibertasEnrollmentsRestored ?? 0) +
+        (s.crolibertasTransactionsRestored ?? 0);
       const detailsParts = [
         `Radnici: ${s.employeesRestored ?? 0}`,
         `Vozila: ${s.vehiclesRestored ?? 0}`,
         `Putni nalozi: ${s.ordersRestored ?? 0}`,
         `Loko vožnje: ${s.locoTripsRestored ?? 0}`,
       ];
+      if (
+        crolibTotal > 0 ||
+        s.crolibertasAccountsRestored !== undefined ||
+        s.crolibertasEnrollmentsRestored !== undefined
+      ) {
+        detailsParts.push(`Crolibertas zapisi: ${crolibTotal}`);
+      }
       if (s.companiesRestored !== undefined) {
         detailsParts.unshift(`Tvrtke: ${s.companiesRestored}`);
       }
@@ -268,6 +280,15 @@ export default function BackupRestoreTab({
           0
         ),
         locoCount: list.reduce((sum, c) => sum + (c.locoTrips?.length || 0), 0),
+        crolibertasCount: list.reduce(
+          (sum, c) =>
+            sum +
+            (c.crolibertasAccounts?.length || 0) +
+            (c.crolibertasEncDevices?.length || 0) +
+            (c.crolibertasEnrollments?.length || 0) +
+            (c.crolibertasTransactions?.length || 0),
+          0
+        ),
       };
     }
 
@@ -283,6 +304,11 @@ export default function BackupRestoreTab({
       vehiclesCount: cd.vehicles?.length || 0,
       ordersCount: cd.travelOrders?.length || 0,
       locoCount: cd.locoTrips?.length || 0,
+      crolibertasCount:
+        (cd.crolibertasAccounts?.length || 0) +
+        (cd.crolibertasEncDevices?.length || 0) +
+        (cd.crolibertasEnrollments?.length || 0) +
+        (cd.crolibertasTransactions?.length || 0),
     };
   }, [parsedBackup]);
 
@@ -563,6 +589,16 @@ export default function BackupRestoreTab({
                     </div>
                   </div>
                 </div>
+                {previewSummary.crolibertasCount > 0 && (
+                  <div className="flex items-center justify-between bg-white rounded-xl border border-indigo-200/70 px-3 py-2 text-xs">
+                    <span className="text-slate-600">
+                      Crolibertas (ESNC) zapisi (računi, ENC, tablice, prolazi):
+                    </span>
+                    <span className="font-bold text-indigo-700 font-mono">
+                      {previewSummary.crolibertasCount}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Restore Mode Selection */}

@@ -65,6 +65,7 @@ export const ALL_PERMISSIONS: UserPermissions = {
   canManageTravelOrders: true,
   canApproveTravelOrders: true,
   canManageLoco: true,
+  canManageCrolibertas: true,
   canManageMasterData: true,
   canViewAnalytics: true,
   canManageJoppd: true,
@@ -75,6 +76,7 @@ export const DEFAULT_USER_PERMISSIONS: UserPermissions = {
   canManageTravelOrders: true,
   canApproveTravelOrders: false,
   canManageLoco: true,
+  canManageCrolibertas: true,
   canManageMasterData: false,
   canViewAnalytics: true,
   canManageJoppd: false,
@@ -269,6 +271,10 @@ export function normalizePermissions(
     ),
     canManageLoco: Boolean(
       parsed.canManageLoco ?? DEFAULT_USER_PERMISSIONS.canManageLoco
+    ),
+    canManageCrolibertas: Boolean(
+      parsed.canManageCrolibertas ??
+        DEFAULT_USER_PERMISSIONS.canManageCrolibertas
     ),
     canManageMasterData: Boolean(
       parsed.canManageMasterData ?? DEFAULT_USER_PERMISSIONS.canManageMasterData

@@ -57,6 +57,12 @@ export const PERMISSION_DEFINITIONS: {
     description: "Unos i obračun gradskih / loko vožnji",
   },
   {
+    key: "canManageCrolibertas",
+    label: "Crolibertas (ESNC) sustav",
+    description:
+      "Upravljanje ENC uređajima, tablicama, računima, kreditom i prolazima",
+  },
+  {
     key: "canManageMasterData",
     label: "Matični podaci i postavke",
     description: "Uređivanje radnika, vozila i postavki tvrtke",
@@ -303,6 +309,7 @@ export default function UserCompanyAdminTab({
         canManageTravelOrders: true,
         canApproveTravelOrders: true,
         canManageLoco: true,
+        canManageCrolibertas: true,
         canManageMasterData: true,
         canViewAnalytics: true,
         canManageJoppd: true,
@@ -313,6 +320,7 @@ export default function UserCompanyAdminTab({
         canManageTravelOrders: true,
         canApproveTravelOrders: true,
         canManageLoco: true,
+        canManageCrolibertas: true,
         canManageMasterData: false,
         canViewAnalytics: true,
         canManageJoppd: false,
