@@ -59,6 +59,8 @@ import {
   VEHICLE_CATEGORY_META,
 } from "@/lib/crolibertas";
 import { apiFetch } from "@/lib/demo-seed";
+import { formatIsoMonthNumericHr, formatTodayIsoLocal } from "@/lib/hr-date";
+import { HrDateInput, HrMonthInput } from "./HrDatePickers";
 import type {
   CrolibertasAccount,
   CrolibertasAccountStatus,
@@ -120,7 +122,7 @@ export default function CrolibertasTab({
   const [copiedKey, setCopiedKey] = useState<string>("");
   const [busyId, setBusyId] = useState<string>("");
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = formatTodayIsoLocal();
 
   const fleetSummary = useMemo(
     () => evaluateFleetCompliance(vehicles, data),
@@ -1656,10 +1658,10 @@ export default function CrolibertasTab({
                     <label className="block text-xs font-medium text-slate-700 mb-1">
                       Vrijedi do (npr. za najam vozila)
                     </label>
-                    <input
-                      type="date"
+                    <HrDateInput
                       value={enrValidUntil}
-                      onChange={(e) => setEnrValidUntil(e.target.value)}
+                      onChange={setEnrValidUntil}
+                      allowClear
                       className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                     />
                   </div>
@@ -2348,11 +2350,11 @@ export default function CrolibertasTab({
                     <label className="block text-xs font-medium text-slate-700 mb-1">
                       Datum uplate
                     </label>
-                    <input
-                      type="date"
+                    <HrDateInput
                       value={topupDate}
-                      onChange={(e) => setTopupDate(e.target.value)}
+                      onChange={setTopupDate}
                       className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                      required
                     />
                   </div>
                   <div>
@@ -2480,7 +2482,7 @@ export default function CrolibertasTab({
                           {acc.card_last4
                             ? ` · ${acc.card_brand || "Kartica"} •••• ${
                                 acc.card_last4
-                              } (istek: ${acc.card_expiry || "—"})`
+                              } (istek: ${formatIsoMonthNumericHr(acc.card_expiry)})`
                             : ""}
                         </div>
                         {cardCheck?.status === "EXPIRED" && (
@@ -2694,13 +2696,14 @@ export default function CrolibertasTab({
 
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Istek kartice (YYYY-MM)
+                      Istek kartice (mjesec i godina)
                     </label>
-                    <input
-                      type="month"
+                    <HrMonthInput
                       value={accCardExpiry}
-                      onChange={(e) => setAccCardExpiry(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono"
+                      onChange={setAccCardExpiry}
+                      placeholder="Odaberite mjesec..."
+                      allowClear
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                     />
                   </div>
 
@@ -2808,11 +2811,11 @@ export default function CrolibertasTab({
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     Datum prolaza
                   </label>
-                  <input
-                    type="date"
+                  <HrDateInput
                     value={passTxDate}
-                    onChange={(e) => setPassTxDate(e.target.value)}
+                    onChange={setPassTxDate}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                    required
                   />
                 </div>
 

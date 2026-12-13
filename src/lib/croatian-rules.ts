@@ -29,28 +29,73 @@ export function formatEur(value: number): string {
   }).format(value || 0);
 }
 
+function pad2Date(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+function isValidCalendarYmd(year: number, month: number, day: number): boolean {
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const d = new Date(year, month - 1, day);
+  return (
+    d.getFullYear() === year &&
+    d.getMonth() === month - 1 &&
+    d.getDate() === day
+  );
+}
+
 export function formatDateHr(isoDate: string): string {
-  if (!isoDate) return "—";
-  const d = new Date(isoDate);
+  if (!isoDate || !isoDate.trim()) return "—";
+  const raw = isoDate.trim();
+  const localMatch =
+    /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(raw);
+  if (localMatch) {
+    const year = Number(localMatch[1]);
+    const month = Number(localMatch[2]);
+    const day = Number(localMatch[3]);
+    if (isValidCalendarYmd(year, month, day)) {
+      return `${pad2Date(day)}.${pad2Date(month)}.${year}`;
+    }
+  }
+  const d = new Date(raw);
   if (Number.isNaN(d.getTime())) return isoDate;
-  return new Intl.DateTimeFormat("hr-HR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).format(d);
+  return `${pad2Date(d.getDate())}.${pad2Date(d.getMonth() + 1)}.${d.getFullYear()}`;
 }
 
 export function formatDateTimeHr(isoDateTime: string): string {
-  if (!isoDateTime) return "—";
-  const d = new Date(isoDateTime);
+  if (!isoDateTime || !isoDateTime.trim()) return "—";
+  const raw = isoDateTime.trim();
+  const localDtMatch =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(raw);
+  if (localDtMatch) {
+    const year = Number(localDtMatch[1]);
+    const month = Number(localDtMatch[2]);
+    const day = Number(localDtMatch[3]);
+    const hour = Number(localDtMatch[4]);
+    const minute = Number(localDtMatch[5]);
+    if (
+      isValidCalendarYmd(year, month, day) &&
+      hour >= 0 &&
+      hour <= 23 &&
+      minute >= 0 &&
+      minute <= 59
+    ) {
+      return `${pad2Date(day)}.${pad2Date(month)}.${year} ${pad2Date(hour)}:${pad2Date(minute)}`;
+    }
+  }
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const month = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    if (isValidCalendarYmd(year, month, day)) {
+      return `${pad2Date(day)}.${pad2Date(month)}.${year}`;
+    }
+  }
+  const d = new Date(raw);
   if (Number.isNaN(d.getTime())) return isoDateTime;
-  return new Intl.DateTimeFormat("hr-HR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(d);
+  return `${pad2Date(d.getDate())}.${pad2Date(d.getMonth() + 1)}.${d.getFullYear()} ${pad2Date(d.getHours())}:${pad2Date(d.getMinutes())}`;
 }
 
 export interface TravelCalcInput {

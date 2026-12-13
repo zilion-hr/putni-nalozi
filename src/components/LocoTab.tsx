@@ -8,7 +8,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { formatDateHr, formatEur, round2 } from "@/lib/croatian-rules";
+import { formatTodayIsoLocal } from "@/lib/hr-date";
 import { apiFetch } from "@/lib/demo-seed";
+import { HrDateInput } from "./HrDatePickers";
 import type {
   CompanySettings,
   Employee,
@@ -36,9 +38,7 @@ export default function LocoTab({
     (v) => v.active === 1 && v.ownership_type === "PRIVATNO"
   );
 
-  const [tripDate, setTripDate] = useState(
-    new Date().toISOString().slice(0, 10)
-  );
+  const [tripDate, setTripDate] = useState(() => formatTodayIsoLocal());
   const [employeeId, setEmployeeId] = useState<number>(
     activeEmployees[0]?.id || 0
   );
@@ -200,10 +200,9 @@ export default function LocoTab({
             <label className="block text-xs font-medium text-slate-700 mb-1">
               Datum *
             </label>
-            <input
-              type="date"
+            <HrDateInput
               value={tripDate}
-              onChange={(e) => setTripDate(e.target.value)}
+              onChange={setTripDate}
               className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
               required
             />

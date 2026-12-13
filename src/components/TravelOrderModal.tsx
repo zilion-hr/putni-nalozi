@@ -41,6 +41,7 @@ import {
 } from "@/lib/croatian-rules";
 import { apiFetch } from "@/lib/demo-seed";
 import CroatiaRouteMap from "./CroatiaRouteMap";
+import { HrDateInput, HrDateTimeInput } from "./HrDatePickers";
 import type {
   CompanySettings,
   CrolibertasDataBundle,
@@ -563,11 +564,11 @@ export default function TravelOrderModal({
 
                     <div>
                       <label className={labelClass}>Datum izdavanja *</label>
-                      <input
-                        type="date"
+                      <HrDateInput
                         value={issueDate}
-                        onChange={(e) => setIssueDate(e.target.value)}
+                        onChange={setIssueDate}
                         className={inputClass}
+                        required
                       />
                     </div>
 
@@ -805,22 +806,22 @@ export default function TravelOrderModal({
                         <label className={labelClass}>
                           Datum i vrijeme polaska *
                         </label>
-                        <input
-                          type="datetime-local"
+                        <HrDateTimeInput
                           value={departureAt}
-                          onChange={(e) => setDepartureAt(e.target.value)}
+                          onChange={setDepartureAt}
                           className={inputClass}
+                          required
                         />
                       </div>
                       <div>
                         <label className={labelClass}>
                           Datum i vrijeme povratka *
                         </label>
-                        <input
-                          type="datetime-local"
+                        <HrDateTimeInput
                           value={returnAt}
-                          onChange={(e) => setReturnAt(e.target.value)}
+                          onChange={setReturnAt}
                           className={inputClass}
+                          required
                         />
                       </div>
                     </div>
@@ -1183,16 +1184,12 @@ export default function TravelOrderModal({
                               <label className="block text-[11px] font-medium text-slate-500 mb-1">
                                 Datum računa
                               </label>
-                              <input
-                                type="date"
+                              <HrDateInput
                                 value={exp.expense_date}
-                                onChange={(e) =>
-                                  updateExpenseRow(
-                                    idx,
-                                    "expense_date",
-                                    e.target.value
-                                  )
+                                onChange={(val) =>
+                                  updateExpenseRow(idx, "expense_date", val)
                                 }
+                                allowClear
                                 className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
                               />
                             </div>

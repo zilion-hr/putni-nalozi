@@ -26,15 +26,49 @@ function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
+function pad2Date(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
 function formatDateHr(isoDate: string): string {
-  if (!isoDate) return "—";
-  const d = new Date(isoDate);
+  if (!isoDate || !isoDate.trim()) return "—";
+  const raw = isoDate.trim();
+  const localMatch = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/.exec(raw);
+  if (localMatch) {
+    const year = Number(localMatch[1]);
+    const month = Number(localMatch[2]);
+    const day = Number(localMatch[3]);
+    const check = new Date(year, month - 1, day);
+    if (
+      year >= 1900 &&
+      year <= 2100 &&
+      check.getFullYear() === year &&
+      check.getMonth() === month - 1 &&
+      check.getDate() === day
+    ) {
+      return `${pad2Date(day)}.${pad2Date(month)}.${year}`;
+    }
+  }
+  const d = new Date(raw);
   if (Number.isNaN(d.getTime())) return isoDate;
-  return new Intl.DateTimeFormat("hr-HR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).format(d);
+  return `${pad2Date(d.getDate())}.${pad2Date(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
+
+function formatCardExpiryHr(ym: string): string {
+  const raw = String(ym || "").trim();
+  if (!raw) return "—";
+  const ymMatch = /^(\d{4})-(\d{2})$/.exec(raw);
+  if (ymMatch) {
+    return `${ymMatch[2]}.${ymMatch[1]}`;
+  }
+  const slashMatch = /^(\d{1,2})\s*[./-]\s*(\d{2}|\d{4})$/.exec(raw);
+  if (slashMatch) {
+    const mm = pad2Date(Number(slashMatch[1]));
+    const yyyy =
+      slashMatch[2].length === 2 ? `20${slashMatch[2]}` : slashMatch[2];
+    return `${mm}.${yyyy}`;
+  }
+  return raw;
 }
 
 function escapeCsvCell(value: string): string {
@@ -773,7 +807,9 @@ export function evaluateVehicleCompliance(
           code: "CARD_EXPIRED",
           message: `Platna kartica (${account.card_brand || "Kartica"} •••• ${
             account.card_last4 || "????"
-          }) je istekla (${account.card_expiry}). Prema čl. 17. vozilo je automatski odjavljeno iz sustava!`,
+          }) je istekla (${formatCardExpiryHr(
+            account.card_expiry
+          )}). Prema čl. 17. vozilo je automatski odjavljeno iz sustava!`,
           actionHint: "UPDATE_CARD",
         });
       } else if (cardStatus.status === "EXPIRING_SOON") {
@@ -782,7 +818,7 @@ export function evaluateVehicleCompliance(
           code: "CARD_EXPIRING_SOON",
           message: `Platna kartica (${account.card_brand || "Kartica"} •••• ${
             account.card_last4 || "????"
-          }) istječe uskoro (${account.card_expiry}, za ${
+          }) istječe uskoro (${formatCardExpiryHr(account.card_expiry)}, za ${
             cardStatus.daysRemaining
           } dana). Ažurirajte karticu prije isteka.`,
           actionHint: "UPDATE_CARD",
