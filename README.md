@@ -54,6 +54,29 @@ U razvojnom načinu rada (`npm run dev` / `pokreni.bat`) na ekranu prijave prika
 | **Administrator tvrtke 1** (`company_admin`) | Adriatik Tehnologije d.o.o. | `direktor@firma1.hr` | `firma123` |
 | **Podkorisnik tvrtke 1** (`user`) | Adriatik Tehnologije d.o.o. | `korisnik@firma1.hr` | `korisnik123` |
 | **Administrator tvrtke 2** (`company_admin`) | Slavonija Logistika d.o.o. | `direktor@firma2.hr` | `firma234` |
+| **Administrator tvrtke 3** (`company_admin`) | Jadran Klima Servis d.o.o. | `direktor@firma3.hr` | `firma345` |
+| **Administrator tvrtke 4** (`company_admin`) | Panonija Strojevi d.o.o. | `direktor@firma4.hr` | `firma456` |
+| **Voditeljica tvrtke 1** (`user`, odobrava naloge) | Adriatik Tehnologije d.o.o. | `voditelj@firma1.hr` | `voditelj123` |
+| **Računovodstvo tvrtke 1** (`user`, sva prava) | Adriatik Tehnologije d.o.o. | `racunovodstvo@firma1.hr` | `racun123` |
+| **Disponentica tvrtke 2** (`user`, Crolibertas) | Slavonija Logistika d.o.o. | `disponent@firma2.hr` | `disponent234` |
+| **Voditelj servisa tvrtke 3** (`user`, odobrava naloge) | Jadran Klima Servis d.o.o. | `servis@firma3.hr` | `servis345` |
+| **Financije tvrtke 4** (`user`, sva prava) | Panonija Strojevi d.o.o. | `racunovodstvo@firma4.hr` | `racun456` |
+
+### Što je u demo bazi
+
+Prazna baza puni se slikom sustava nakon otprilike četiri mjeseca rada: 4 izmišljene tvrtke, svaka s 23–29 djelatnika, 15–16 vozila i približno 100–170 putnih naloga, uz loko vožnje, ENC uređaje i prolaze autocestom.
+
+| Tvrtka | Čime se bavi | Tko i kako putuje |
+|---|---|---|
+| Adriatik Tehnologije, Zagreb | Uvođenje ERP sustava, održavanje računala | Konzultanti po Hrvatskoj, tehničari loko po Zagrebu, prodaja u Austriju, Njemačku i Sloveniju |
+| Slavonija Logistika, Osijek | Prijevoz i skladištenje | Vozači kombija i kamiona po Hrvatskoj i susjednim zemljama, skladište i nabava loko |
+| Jadran Klima Servis, Split | Ugradnja i servis klima uređaja | Najviše loko vožnji privatnim autima, ture po hotelima, rijetko BiH, Crna Gora i Italija |
+| Panonija Strojevi, Varaždin | Proizvodnja strojeva za pakiranje, izvoz | Montaže, servisi i sajmovi vani, avionska putovanja, inozemne dnevnice |
+
+- Scenariji su u [`src/lib/demo-companies.ts`](./src/lib/demo-companies.ts), a naloge iz njih slaže [`src/lib/demo-dataset.ts`](./src/lib/demo-dataset.ts). Iste podatke koristi i online demo.
+- Datumi se računaju od dana prvog pokretanja, pa podaci uvijek izgledaju svježe.
+- Svaka tvrtka ima nekoliko nacrta s namjernim greškama (gorivo uz kilometražu, brojilo koje nedostaje, neodređena svrha, nalog izdan nakon polaska) za prikaz upozorenja.
+- Postojeća baza se ne mijenja. Za svježe demo podatke ugasite aplikaciju i pokrenite `npm run demo:reset`; stara baza se premješta u `data/arhiva-…`, ne briše se.
 
 ---
 

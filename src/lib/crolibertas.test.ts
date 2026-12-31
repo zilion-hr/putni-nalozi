@@ -976,8 +976,8 @@ describe("Crolibertas (ESNC) — DB i HTTP API integracija, RBAC, IDOR i nadopla
           cookie: globalCookie,
         });
       }
-      assert.equal(db.listCompanies().length, 2);
-      assert.equal(db.listUsers().length, 4);
+      assert.equal(db.listCompanies().length, 4);
+      assert.equal(db.listUsers().length, 11);
     }
   });
 });

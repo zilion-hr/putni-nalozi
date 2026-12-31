@@ -73,7 +73,37 @@ const DEMO_ACCOUNTS: DemoAccount[] = [
     email: "direktor@firma2.hr",
     password: "firma234",
     description:
-      "Direktor druge tvrtke s potpuno odvojenim radnicima, vozilima, putnim nalozima i postavkama.",
+      "Prijevoz i skladištenje: vozači kombija i kamiona po Hrvatskoj, Mađarskoj, Srbiji, BiH i Njemačkoj.",
+  },
+  {
+    label: "Lokalni Admin Firme 3",
+    roleBadge: "Administrator tvrtke",
+    roleColor: "bg-cyan-100 text-cyan-800 border-cyan-200",
+    companyName: "Jadran Klima Servis d.o.o.",
+    email: "direktor@firma3.hr",
+    password: "firma345",
+    description:
+      "Servis klima uređaja u Dalmaciji: najviše loko vožnji privatnim autima i tura po hotelima.",
+  },
+  {
+    label: "Lokalni Admin Firme 4",
+    roleBadge: "Administrator tvrtke",
+    roleColor: "bg-violet-100 text-violet-800 border-violet-200",
+    companyName: "Panonija Strojevi d.o.o.",
+    email: "direktor@firma4.hr",
+    password: "firma456",
+    description:
+      "Proizvođač strojeva za izvoz: montaže, servisi i sajmovi u inozemstvu s inozemnim dnevnicama.",
+  },
+  {
+    label: "Voditeljica Firme 1",
+    roleBadge: "Korisnik (Voditelj)",
+    roleColor: "bg-rose-100 text-rose-800 border-rose-200",
+    companyName: "Adriatik Tehnologije d.o.o.",
+    email: "voditelj@firma1.hr",
+    password: "voditelj123",
+    description:
+      "Unosi i odobrava putne naloge, bez pristupa JOPPD-u i postavkama tvrtke.",
   },
 ];
 
