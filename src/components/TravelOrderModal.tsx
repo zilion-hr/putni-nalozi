@@ -32,13 +32,13 @@ import {
   parseRelationStops,
 } from "@/lib/croatian-routes";
 import {
-  calculateTravelOrder,
   EXPENSE_CATEGORY_LABELS,
   formatEur,
   ORDER_STATUS_LABELS,
   round2,
   TRANSPORT_TYPE_LABELS,
 } from "@/lib/croatian-rules";
+import { calculateOrder, perDiemBreakdown } from "@/lib/order-calculation";
 import { apiFetch } from "@/lib/demo-seed";
 import CroatiaRouteMap from "./CroatiaRouteMap";
 import { HrDateInput, HrDateTimeInput } from "./HrDatePickers";
@@ -325,7 +325,7 @@ export default function TravelOrderModal({
 
   const calc = useMemo(
     () =>
-      calculateTravelOrder(
+      calculateOrder(
         {
           issue_date: issueDate,
           purpose,
@@ -339,6 +339,7 @@ export default function TravelOrderModal({
           two_meals_days: twoMealsDays,
           advance_payment_eur: advancePayment,
           expenses,
+          country_code: order?.country_code,
         },
         settings
       ),
@@ -355,6 +356,7 @@ export default function TravelOrderModal({
       twoMealsDays,
       advancePayment,
       expenses,
+      order?.country_code,
       settings,
     ]
   );
@@ -662,6 +664,10 @@ export default function TravelOrderModal({
                           readOnly={false}
                           initialOrigin={origin || "Zagreb"}
                           initialDestination={destination || "Split"}
+                          initialTotalKm={Math.max(
+                            0,
+                            odometerEnd - odometerStart
+                          )}
                           mileageRateEur={settings.mileage_rate}
                           applyButtonLabel="Primijeni rutu i cestarinu"
                           onCreateOrderWithRoute={(
@@ -1339,8 +1345,7 @@ export default function TravelOrderModal({
                   <div className="flex justify-between text-slate-600">
                     <span>Ostvarene dnevnice</span>
                     <span className="font-mono text-slate-900">
-                      {calc.perDiem.rawFullCount} × {settings.per_diem_full}€ +{" "}
-                      {calc.perDiem.rawHalfCount} × {settings.per_diem_half}€
+                      {perDiemBreakdown(calc, settings)}
                     </span>
                   </div>
                   {(calc.perDiem.oneMealDeductionEur > 0 ||

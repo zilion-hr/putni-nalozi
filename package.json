@@ -8,6 +8,8 @@
     "build:workers": "node scripts/build-workers.mjs",
     "deploy:workers": "node scripts/build-workers.mjs && npx wrangler deploy",
     "start": "next start",
+    "demo:reset": "node scripts/demo-reset.mjs",
+    "test": "node --test src/lib/*.test.ts",
     "lint": "eslint"
   },
   "dependencies": {

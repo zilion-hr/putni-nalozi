@@ -7,13 +7,13 @@ import {
   parseRelationStops,
 } from "@/lib/croatian-routes";
 import {
-  calculateTravelOrder,
   EXPENSE_CATEGORY_LABELS,
   formatDateHr,
   formatDateTimeHr,
   formatEur,
   TRANSPORT_TYPE_LABELS,
 } from "@/lib/croatian-rules";
+import { calculateOrder, perDiemBreakdown } from "@/lib/order-calculation";
 import type { CompanySettings, TravelOrder } from "@/lib/types";
 
 interface PrintableTravelOrderProps {
@@ -27,7 +27,7 @@ export default function PrintableTravelOrder({
   settings,
   onClose,
 }: PrintableTravelOrderProps) {
-  const calc = calculateTravelOrder(
+  const calc = calculateOrder(
     {
       issue_date: order.issue_date,
       purpose: order.purpose,
@@ -41,6 +41,7 @@ export default function PrintableTravelOrder({
       two_meals_days: order.two_meals_days,
       advance_payment_eur: order.advance_payment_eur,
       expenses: order.expenses || [],
+      country_code: order.country_code,
     },
     settings
   );
@@ -108,8 +109,9 @@ export default function PrintableTravelOrder({
               PUTNI NALOG br. {order.order_number}
             </h1>
             <p className="text-xs text-slate-600">
-              za službeno putovanje u tuzemstvu (čl. 8. Pravilnika o porezu na
-              dohodak)
+              {calc.foreignCountry
+                ? `za službeno putovanje u inozemstvo (${calc.foreignCountry.name})`
+                : "za službeno putovanje u tuzemstvu (čl. 8. Pravilnika o porezu na dohodak)"}
             </p>
           </div>
 
@@ -270,8 +272,7 @@ export default function PrintableTravelOrder({
                   {calc.perDiem.totalHours} h
                 </td>
                 <td className="border border-slate-400 px-2 py-1.5 text-right font-mono">
-                  {calc.perDiem.rawFullCount}×{settings.per_diem_full}€ +{" "}
-                  {calc.perDiem.rawHalfCount}×{settings.per_diem_half}€ ={" "}
+                  {perDiemBreakdown(calc, settings)} ={" "}
                   {formatEur(calc.perDiem.grossPerDiemEur)}
                 </td>
                 <td className="border border-slate-400 px-2 py-1.5 text-right font-mono">

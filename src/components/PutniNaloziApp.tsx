@@ -38,7 +38,7 @@ import {
   round2,
   TRANSPORT_TYPE_LABELS,
 } from "@/lib/croatian-rules";
-import { apiFetch, INITIAL_DEMO_CROLIBERTAS_DATA } from "@/lib/demo-seed";
+import { apiFetch, EMPTY_CROLIBERTAS_DATA } from "@/lib/demo-seed";
 import {
   ALL_PERMISSIONS,
   type AuthSession,
@@ -254,7 +254,7 @@ export default function PutniNaloziApp({
   const [orders, setOrders] = useState<TravelOrder[]>(initialOrders);
   const [locoTrips, setLocoTrips] = useState<LocoTrip[]>(initialLocoTrips);
   const [crolibertasData, setCrolibertasData] =
-    useState<CrolibertasDataBundle>(INITIAL_DEMO_CROLIBERTAS_DATA);
+    useState<CrolibertasDataBundle>(EMPTY_CROLIBERTAS_DATA);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -1380,12 +1380,24 @@ export default function PutniNaloziApp({
                         {isExpanded && (
                           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 mt-4 pt-4 border-t border-slate-100">
                             <div className="xl:col-span-7 min-w-0">
-                              <CroatiaRouteMap
-                                orders={[o]}
-                                selectedOrderId={o.id}
-                                mileageRateEur={settings.mileage_rate}
-                                readOnly
-                              />
+                              {o.country_code && o.country_code !== "HR" ? (
+                                <div className="flex h-full min-h-40 flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center">
+                                  <p className="text-sm font-semibold text-slate-900">
+                                    {o.origin} – {o.destination}
+                                  </p>
+                                  <p className="mt-1 text-xs text-slate-600">
+                                    {o.distance_km} km u jednom smjeru. Karta
+                                    prikazuje samo rute unutar Hrvatske.
+                                  </p>
+                                </div>
+                              ) : (
+                                <CroatiaRouteMap
+                                  orders={[o]}
+                                  selectedOrderId={o.id}
+                                  mileageRateEur={settings.mileage_rate}
+                                  readOnly
+                                />
+                              )}
                             </div>
 
                             <div className="xl:col-span-5 min-w-0 rounded-2xl bg-slate-50/80 border border-slate-200/80 p-4 flex flex-col justify-between space-y-4">

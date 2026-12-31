@@ -31,6 +31,7 @@ function normalizeLicensePlate(plate: string): string {
     .replace(/^-|-$/g, "");
 }
 
+import { buildDemoDataset } from "./demo-dataset";
 import type {
   AuthSession,
   BackupPayload,
@@ -721,7 +722,88 @@ function initSchema(db: SqliteDb) {
   }
 }
 
+const DEMO_TABLES = [
+  "companies",
+  "users",
+  "company_settings",
+  "employees",
+  "vehicles",
+  "travel_orders",
+  "travel_expenses",
+  "loco_trips",
+  "crolibertas_accounts",
+  "crolibertas_enc_devices",
+  "crolibertas_enrollments",
+  "crolibertas_transactions",
+] as const;
+
+function insertRows(db: SqliteDb, table: string, rows: object[]) {
+  const columns = (
+    db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+  )
+    .map((c) => c.name)
+    .filter((name) => rows.length > 0 && name in rows[0]);
+  if (columns.length === 0) return;
+  const insert = db.prepare(
+    `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns
+      .map(() => "?")
+      .join(", ")})`
+  );
+  for (const row of rows as Array<Record<string, unknown>>) {
+    insert.run(...columns.map((c) => row[c] ?? null));
+  }
+}
+
+/** Puni potpuno praznu bazu demo tvrtkama. Bazu s podacima nikad ne dira. */
+function seedDemoDatasetIfFresh(db: SqliteDb): boolean {
+  const hasData = DEMO_TABLES.some(
+    (table) => db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get() !== undefined
+  );
+  if (hasData) return false;
+
+  const demo = buildDemoDataset();
+  db.exec("BEGIN");
+  try {
+    insertRows(db, "companies", demo.companies);
+    insertRows(
+      db,
+      "company_settings",
+      demo.companies.map((c) => ({ ...c, company_id: c.id }))
+    );
+    insertRows(
+      db,
+      "users",
+      demo.users.map(({ password, permissions, ...user }) => ({
+        ...user,
+        password_hash: hashPassword(password),
+        permissions: JSON.stringify(permissions),
+      }))
+    );
+    insertRows(db, "employees", demo.employees);
+    insertRows(db, "vehicles", demo.vehicles);
+    insertRows(db, "travel_orders", demo.orders);
+    insertRows(
+      db,
+      "travel_expenses",
+      demo.orders.flatMap((o) => o.expenses || [])
+    );
+    insertRows(db, "loco_trips", demo.locoTrips);
+    insertRows(db, "crolibertas_accounts", demo.crolibertasAccounts);
+    insertRows(db, "crolibertas_enc_devices", demo.crolibertasEncDevices);
+    insertRows(db, "crolibertas_enrollments", demo.crolibertasEnrollments);
+    insertRows(db, "crolibertas_transactions", demo.crolibertasTransactions);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  return true;
+}
+
 function seedIfEmpty(db: SqliteDb) {
+  if (seedDemoDatasetIfFresh(db)) return;
+
+  // Koraci niže dopunjuju baze nastale u starijim verzijama aplikacije.
   // 1. Seed Company 1 settings and data if company_settings is empty
   const existingSettings = db
     .prepare("SELECT COUNT(*) as cnt FROM company_settings")

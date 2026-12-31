@@ -167,7 +167,7 @@ Prilikom dodavanja novog podkorisnika, administrator može jednim klikom odabrat
 
 ### 3.3. Preddefinirani demo računi za testiranje
 
-Sustav dolazi s 4 unaprijed pripremljena demo računa koje na ekranu prijave možete odabrati jednim klikom:
+Sustav dolazi s 11 demo računa za 4 tvrtke. Sedam najvažnijih ima karticu za prijavu jednim klikom, a ostale upišite ručno:
 
 | Naziv demo računa | Uloga | Tvrtka | E-mail adresa | Lozinka |
 | :--- | :--- | :--- | :--- | :--- |
@@ -175,6 +175,15 @@ Sustav dolazi s 4 unaprijed pripremljena demo računa koje na ekranu prijave mo�
 | **Lokalni Admin Firme 1** | `company_admin` (*Administrator tvrtke*) | Adriatik Tehnologije d.o.o. (Zagreb) | `direktor@firma1.hr` | `firma123` |
 | **Podkorisnik Firme 1** | `user` (*Korisnik / Djelatnik*) | Adriatik Tehnologije d.o.o. (Zagreb) | `korisnik@firma1.hr` | `korisnik123` |
 | **Lokalni Admin Firme 2** | `company_admin` (*Administrator tvrtke*) | Slavonija Logistika d.o.o. (Osijek) | `direktor@firma2.hr` | `firma234` |
+| **Lokalni Admin Firme 3** | `company_admin` (*Administrator tvrtke*) | Jadran Klima Servis d.o.o. (Split) | `direktor@firma3.hr` | `firma345` |
+| **Lokalni Admin Firme 4** | `company_admin` (*Administrator tvrtke*) | Panonija Strojevi d.o.o. (Varaždin) | `direktor@firma4.hr` | `firma456` |
+| **Voditeljica Firme 1** | `user` (*odobrava naloge*) | Adriatik Tehnologije d.o.o. (Zagreb) | `voditelj@firma1.hr` | `voditelj123` |
+| Računovodstvo Firme 1 | `user` (*sva prava*) | Adriatik Tehnologije d.o.o. (Zagreb) | `racunovodstvo@firma1.hr` | `racun123` |
+| Disponentica Firme 2 | `user` (*Crolibertas*) | Slavonija Logistika d.o.o. (Osijek) | `disponent@firma2.hr` | `disponent234` |
+| Voditelj servisa Firme 3 | `user` (*odobrava naloge*) | Jadran Klima Servis d.o.o. (Split) | `servis@firma3.hr` | `servis345` |
+| Financije Firme 4 | `user` (*sva prava*) | Panonija Strojevi d.o.o. (Varaždin) | `racunovodstvo@firma4.hr` | `racun456` |
+
+Opis tvrtki i sadržaj demo baze nalazi se u [README.md](README.md), u odjeljku „Što je u demo bazi“.
 
 ---
 

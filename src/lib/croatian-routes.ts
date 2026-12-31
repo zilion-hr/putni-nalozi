@@ -249,6 +249,19 @@ const KNOWN_ROUTES: Record<
   },
 };
 
+/** Susjedni gradovi povezani državnom cestom, bez naplate cestarine. */
+const TOLL_FREE_PAIRS = new Set([
+  "osijek-vinkovci",
+  "osijek-vukovar",
+  "osijek-virovitica",
+  "vinkovci-vukovar",
+  "varazdin-koprivnica",
+  "varazdin-bjelovar",
+  "varazdin-cakovec",
+  "koprivnica-bjelovar",
+  "koprivnica-cakovec",
+]);
+
 function normalizeName(s: string): string {
   return (s || "")
     .toLowerCase()
@@ -422,6 +435,10 @@ export function computeOptimalRoute(
           : [JUNCTIONS.bosiljevo, JUNCTIONS.zuta_lokva, JUNCTIONS.sveti_rok];
       highwaysUsed = ["A1", "A6"];
       distanceKm = Math.round(airKm * 1.38);
+    } else if (involvesDalmatia && origin.region === destination.region) {
+      // Unutar Dalmacije ruta ne ide preko Like
+      highwaysUsed = ["A1"];
+      distanceKm = Math.round(airKm * 1.32);
     } else if (involvesDalmatia) {
       viaWaypoints =
         origin.lat > destination.lat
@@ -430,7 +447,10 @@ export function computeOptimalRoute(
       highwaysUsed = ["A1"];
       distanceKm = Math.round(airKm * 1.32);
     } else if (involvesSlavonia) {
-      viaWaypoints = [JUNCTIONS.kutina, JUNCTIONS.nova_gradiska];
+      viaWaypoints =
+        origin.region === destination.region
+          ? []
+          : [JUNCTIONS.kutina, JUNCTIONS.nova_gradiska];
       highwaysUsed = ["A3"];
       distanceKm = Math.round(airKm * 1.22);
     } else {
@@ -441,6 +461,10 @@ export function computeOptimalRoute(
     durationMinutes = Math.max(20, Math.round((distanceKm / 95) * 60));
     estimatedTollEur =
       distanceKm >= 40 ? Math.round(distanceKm * 0.058 * 10) / 10 : 0;
+    if (TOLL_FREE_PAIRS.has(directKey) || TOLL_FREE_PAIRS.has(reverseKey)) {
+      estimatedTollEur = 0;
+      highwaysUsed = ["Državna cesta"];
+    }
   }
 
   const allWaypoints: RouteWaypoint[] = [
@@ -483,6 +507,27 @@ export function parseRelationStops(
   const destParts = splitTokens(destinationStr);
   const combined = [...origParts, ...destParts];
   return combined.length >= 2 ? combined : ["Zagreb", "Split"];
+}
+
+/**
+ * Procjenjuje vraća li se putovanje na polazište. Ako je prijeđena kilometraža
+ * poznata, mora pokriti put do zadnje točke i barem pola povratka.
+ */
+export function isReturnTrip(stops: string[], totalKm: number): boolean {
+  if (stops.length < 2 || !(totalKm > 0)) return true;
+  if (stops[0] === stops[stops.length - 1]) return true;
+  const outboundKm = computeMultiStopRoute(stops).totalDistanceKm;
+  const returnKm = computeOptimalRoute(
+    stops[stops.length - 1],
+    stops[0]
+  ).distanceKm;
+  return totalKm >= outboundKm + returnKm / 2;
+}
+
+/** Dodaje povratak na polazište, osim ako ruta ondje već završava. */
+export function closeTour(stops: string[]): string[] {
+  if (stops.length < 2 || stops[0] === stops[stops.length - 1]) return stops;
+  return [...stops, stops[0]];
 }
 
 export function computeMultiStopRoute(

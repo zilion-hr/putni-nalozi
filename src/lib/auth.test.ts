@@ -53,7 +53,9 @@ module.registerHooks({
     return nextResolve(specifier, context);
   },
 });
-import {
+
+// Dinamički uvoz: hook iznad mora biti aktivan prije učitavanja modula.
+const {
   ALL_PERMISSIONS,
   checkLoginRateLimit,
   clearAllLoginRateLimits,
@@ -73,12 +75,12 @@ import {
   shouldShowDemoAccounts,
   verifyPassword,
   verifySessionToken,
-} from "./auth.ts";
-import {
+} = await import("./auth.ts");
+const {
   calculatePerDiem,
   calculateTravelOrder,
-} from "./croatian-rules.ts";
-import {
+} = await import("./croatian-rules.ts");
+const {
   authenticateUser,
   buildAuthSession,
   createCompany,
@@ -114,14 +116,14 @@ import {
   updateTravelOrder,
   updateUser,
   updateVehicle,
-} from "./db.ts";
-import { calculateForeignPerDiem } from "./foreign-per-diems.ts";
-import {
+} = await import("./db.ts");
+const { calculateForeignPerDiem } = await import("./foreign-per-diems.ts");
+const {
   escapeCsvCell,
   escapeXml,
   generateJoppdCsv,
   generateJoppdXml,
-} from "./joppd.ts";
+} = await import("./joppd.ts");
 
 describe("Autentikacija, Više-tvrtki (Multi-Tenancy), RBAC i Backup/Restore", () => {
   it("ispravno hashira i verificira lozinke te potpisuje sesije", () => {
@@ -1578,9 +1580,9 @@ describe("Autentikacija, Više-tvrtki (Multi-Tenancy), RBAC i Backup/Restore", (
         });
       }
 
-      // Verify clean demo state: 2 companies, 4 demo users
-      assert.equal(listCompanies().length, 2);
-      assert.equal(listUsers().length, 4);
+      // Verify clean demo state: 4 companies, 11 demo users
+      assert.equal(listCompanies().length, 4);
+      assert.equal(listUsers().length, 11);
     }
   });
 

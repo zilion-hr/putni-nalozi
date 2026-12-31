@@ -15,8 +15,10 @@ import {
   X,
 } from "lucide-react";
 import {
+  closeTour,
   computeMultiStopRoute,
   CROATIAN_CITIES,
+  isReturnTrip,
   parseRelationStops,
 } from "@/lib/croatian-routes";
 import { formatEur, round2 } from "@/lib/croatian-rules";
@@ -37,6 +39,8 @@ interface CroatiaRouteMapProps {
   readOnly?: boolean;
   initialOrigin?: string;
   initialDestination?: string;
+  /** Prijeđeni km naloga; iz njih se vidi uključuje li ruta povratak. */
+  initialTotalKm?: number;
   applyButtonLabel?: string;
 }
 
@@ -233,9 +237,11 @@ function pointsToSvgPath(pts: { x: number; y: number }[]): string {
 }
 
 function isRoundTripOrder(
+  stops: string[],
   order?: Pick<TravelOrder, "total_km" | "distance_km">
 ): boolean {
   if (!order) return true;
+  if (stops.length > 2) return isReturnTrip(stops, order.total_km);
   return !(
     order.total_km > 0 &&
     order.distance_km > 0 &&
@@ -252,6 +258,7 @@ export default function CroatiaRouteMap({
   readOnly = false,
   initialOrigin,
   initialDestination,
+  initialTotalKm,
   applyButtonLabel,
 }: CroatiaRouteMapProps) {
   const firstOrder = orders[0];
@@ -264,8 +271,10 @@ export default function CroatiaRouteMap({
     }
     return ["Zagreb", "Split"];
   });
-  const [roundTripForTwoStops, setRoundTripForTwoStops] = useState<boolean>(
-    () => isRoundTripOrder(firstOrder)
+  const [returnToStart, setReturnToStart] = useState<boolean>(() =>
+    firstOrder
+      ? isRoundTripOrder(stops, firstOrder)
+      : isReturnTrip(stops, initialTotalKm ?? 0)
   );
   const [cityToAdd, setCityToAdd] = useState<string>("Dubrovnik");
 
@@ -293,8 +302,8 @@ export default function CroatiaRouteMap({
     }
     const parsed = parseRelationStops(selectedOrigin, selectedDestination);
     setStops(parsed);
-    setRoundTripForTwoStops(
-      isRoundTripOrder({
+    setReturnToStart(
+      isRoundTripOrder(parsed, {
         total_km: selectedTotalKm ?? 0,
         distance_km: selectedDistanceKm ?? 0,
       })
@@ -311,13 +320,14 @@ export default function CroatiaRouteMap({
 
   const isMultiStop = stops.length > 2;
 
-  // Build effective stop chain (if 2 stops and roundTrip is active, append origin at end)
-  const effectiveStops = useMemo(() => {
-    if (stops.length === 2 && roundTripForTwoStops && stops[0] !== stops[1]) {
-      return [stops[0], stops[1], stops[0]];
-    }
-    return stops;
-  }, [stops, roundTripForTwoStops]);
+  // Ruta može završiti na polazištu i tako da ga korisnik sam doda na kraj
+  const endsAtStart = isMultiStop && stops[0] === stops[stops.length - 1];
+  const isClosed = returnToStart || endsAtStart;
+
+  const effectiveStops = useMemo(
+    () => (returnToStart ? closeTour(stops) : stops),
+    [stops, returnToStart]
+  );
 
   const tour = useMemo(
     () => computeMultiStopRoute(effectiveStops),
@@ -435,15 +445,15 @@ export default function CroatiaRouteMap({
     setProgress(0);
   };
 
+  const toggleReturn = () => {
+    if (isClosed && endsAtStart) setStops((prev) => prev.slice(0, -1));
+    setReturnToStart(!isClosed);
+    setProgress(0);
+  };
+
   const loadPresetCircularTour = () => {
-    setStops([
-      "Zagreb",
-      "Split",
-      "Dubrovnik",
-      "Rijeka",
-      "Slavonski Brod",
-      "Zagreb",
-    ]);
+    setStops(["Zagreb", "Split", "Dubrovnik", "Rijeka", "Slavonski Brod"]);
+    setReturnToStart(true);
     setProgress(0);
     setIsPlaying(true);
   };
@@ -545,23 +555,25 @@ export default function CroatiaRouteMap({
               Primjer: ZG–ST–DU–RI–SB–ZG
             </button>
 
-            {!isMultiStop && (
-              <button
-                type="button"
-                onClick={() => {
-                  setRoundTripForTwoStops((r) => !r);
-                  setProgress(0);
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold border transition ${
-                  roundTripForTwoStops
-                    ? "bg-blue-50 border-blue-200 text-blue-800"
-                    : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                <Repeat className="w-3.5 h-3.5" />
-                {roundTripForTwoStops ? "Povratno (Tam–Natrag)" : "Jedan smjer"}
-              </button>
-            )}
+            <button
+              type="button"
+              aria-pressed={isClosed}
+              onClick={toggleReturn}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold border transition ${
+                isClosed
+                  ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                  : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Repeat className="w-3.5 h-3.5" />
+              {isMultiStop
+                ? isClosed
+                  ? "Kružna tura: uključena"
+                  : "Kružna tura: isključena"
+                : isClosed
+                ? "Povratno (Tam–Natrag)"
+                : "Jedan smjer"}
+            </button>
 
             {onCreateOrderWithRoute && (
               <button
@@ -638,6 +650,25 @@ export default function CroatiaRouteMap({
               )}
             </React.Fragment>
           ))}
+
+          {isMultiStop && !endsAtStart && (
+            <button
+              type="button"
+              onClick={toggleReturn}
+              title={returnToStart ? "Ukloni povratak" : "Dodaj povratak"}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2 py-1 text-xs font-semibold transition ${
+                returnToStart
+                  ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                  : "bg-white border-dashed border-slate-300 text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Repeat className="w-3 h-3" />
+              {returnToStart
+                ? `Povratak: ${stops[0]}`
+                : `Dodaj povratak: ${stops[0]}`}
+              {returnToStart && <X className="w-3 h-3" />}
+            </button>
+          )}
 
           {/* Add next stop control */}
           <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100 border border-dashed border-slate-300 px-2 py-1 ml-1">
@@ -1158,7 +1189,7 @@ export default function CroatiaRouteMap({
                           o.destination
                         );
                         setStops(parsed);
-                        setRoundTripForTwoStops(isRoundTripOrder(o));
+                        setReturnToStart(isRoundTripOrder(parsed, o));
                         setProgress(0);
                         setIsPlaying(true);
                         onSelectOrder?.(o);
